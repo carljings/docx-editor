@@ -38,6 +38,7 @@ import type { StyleCascadeTable } from './style-cascade.ts';
 import { drawingTextCascade } from './drawing-text-cascade.ts';
 import { textboxStoryBlocks } from './story-roots.ts';
 import { fitTextboxFrame, textboxContentFrame } from './textbox-frame-layout.ts';
+import { stackLinesFromBottom } from './textbox-line-stack.ts';
 import type { TextboxOutlineProjection } from '../store/package/legacy-vml-textbox-geometry.ts';
 
 /** Layout passes a box that fits its text takes for its line width to settle. */
@@ -566,9 +567,15 @@ export function layoutTextboxStory(
   const extentHeight = emuToPoints(projection.extentEmu.cy);
   const strokeWidthPt = emuToPoints(story.strokeWidthEmu);
   // The outline is centered on the shape edge, so its inner half also insets the text; an
-  // inset pen lies wholly inside and insets it by its full width.
+  // inset pen lies wholly inside and insets it by its full width. An outline with no fill
+  // (`a:ln` with `a:noFill`, CT_LineProperties, ECMA-376 Part 1, 20.1.2.2.24) paints nothing
+  // and still insets the text by half its authored width.
   const outlineInset =
-    story.strokeHex !== null ? (story.strokeInset ? strokeWidthPt : strokeWidthPt / 2) : 0;
+    story.strokeHex !== null
+      ? story.strokeInset
+        ? strokeWidthPt
+        : strokeWidthPt / 2
+      : emuToPoints(story.unpaintedStrokeWidthEmu ?? 0) / 2;
   // A legacy shape's text area sits inside its outline: an oval, a round rectangle, a preset.
   const legacy = story.legacyFrame;
   const area = legacy?.textAreaEmu;
@@ -667,6 +674,8 @@ export function layoutTextboxStory(
       ...(options.projectLink ? { projectLink: options.projectLink } : {}),
       ...(options.projectFieldLink ? { projectFieldLink: options.projectFieldLink } : {}),
       showFieldCodes: options.showFieldCodes,
+      // TOC detection reads the body only, so a text box story has no TOC link ranges.
+      tocLinkStyleRanges: undefined,
       compatibilityMode: options.compatibilityMode,
       tableNestingOffset: 1,
       textBoxStory: true,
@@ -794,8 +803,15 @@ export function layoutTextboxStory(
         ? contentHeight - flowHeight
         : Math.max(0, contentHeight - flowHeight)
       : 0;
+  // Lines that stack from the bottom start at the bottom: the anchor sides change places.
+  const fromBottom = story.linesFromBottom === true;
+  if (fromBottom) fragments = [...stackLinesFromBottom(fragments, flowHeight)];
   const anchorOffset =
-    story.verticalAnchor === 'center' ? slack / 2 : story.verticalAnchor === 'bottom' ? slack : 0;
+    story.verticalAnchor === 'center'
+      ? slack / 2
+      : (story.verticalAnchor === 'bottom') !== fromBottom
+        ? slack
+        : 0;
 
   return {
     fragments,

@@ -50,6 +50,7 @@ import type {
 import type { PaginatedSurfacePerf } from './surface-perf-contract.ts';
 import type { SurfaceIndentAndListOps } from './surface-indent-list-contract.ts';
 import type { SurfaceChartOps } from './surface-chart-ops.ts';
+import type { SurfaceEmbeddedObjectOps } from './surface-embedded-object-ops.ts';
 export type { ReviewWriteIntent, ContentControlOps, ContentControlSurfaceState };
 export type {
   FormatPainterLevel,
@@ -101,7 +102,8 @@ export type SectionBreakInsertType = 'nextPage' | 'continuous';
  * Every write goes through the guarded mutation path on this object. Reaching past it into
  * `session` to apply ops directly bypasses the layout invalidation and the caret bookkeeping.
  */
-export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartOps {
+export interface PaginatedSurface
+  extends SurfaceIndentAndListOps, SurfaceChartOps, SurfaceEmbeddedObjectOps {
   readonly session: TreeDocxSessionView;
   /** The collaboration replica a `collaborationModule` attached, or null. */
   collaborationSession(): import('../collaboration/index.ts').EditorCollaborationSession | null;
@@ -119,6 +121,10 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
   insertImage(
     input: import('./surface-image-ops.ts').SurfaceInsertImageInput
   ): Promise<import('../store/store/tree-package-images.ts').ImageIntentResult>;
+  /** Why `insertImage` here would refuse, from a cached dry run of its ops, or null. @internal */
+  insertImageRefusal(
+    input: import('./surface-image-ops.ts').SurfaceInsertImagePoint
+  ): string | null;
   replaceImage(
     drawingNodeId: string,
     bytes: Uint8Array,
@@ -268,6 +274,13 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
   setRunProperties(
     entries: readonly { localName: string; attributes?: Record<string, string> }[]
   ): string | null;
+  /**
+   * Grow or shrink the selected text one step on the font size ladder. Each run steps from
+   * its own size, so a selection with several sizes keeps the differences between them. An
+   * agreed size steps as one value, with the same caret rules as `setRunProperty`. One undo
+   * step. Returns the document's refusal reason, or null when the write landed or did nothing.
+   */
+  stepFontSize(direction: 'increase' | 'decrease'): string | null;
   /**
    * Set a property on every paragraph the selection touches — alignment, style, spacing.
    *
@@ -665,6 +678,16 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
    */
   drawingSelectionIntent(): DrawingSelectionIntent;
   /**
+   * Leave the selected inline drawing for a text caret, as a caret key does: Left and Right
+   * put the caret on that visual side, and Up and Down move from it. False for a floating one.
+   */
+  leaveSelectedDrawing(command: NavigationCommand, extend?: boolean): boolean;
+  /**
+   * Give typed text to the selected drawing: a shape that holds text opens with the caret
+   * after its text. False for a picture or a shape that refuses text, which stays selected.
+   */
+  selectDrawingForTyping(): boolean;
+  /**
    * Paint-scale coordinate context for overlay chrome.
    *
    * Internal seam — not part of the public editor contract. Image overlay uses the same
@@ -920,6 +943,8 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
   notePropertiesState(): import('./surface-note-state.ts').NotePropertiesStateSnapshot | null;
   /** Plain-text preview for hover chrome — never returns markup. */
   notePreviewText(scopeId: string): string | null;
+  /** The mark the pages show for a note; null for a custom mark or a note not laid out yet. */
+  noteDisplayMark(scopeId: string): string | null;
   /** Commit one table-command plan as a single store transaction. */
   applyTableCommandPlan(
     plan: import('./table-command-plan.ts').TableCommandPlan

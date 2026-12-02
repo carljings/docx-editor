@@ -77,6 +77,79 @@ A `w:keepNext` paragraph, a chain of them, or a kept row before a `w:cantSplit` 
 - **WHEN** layout paginates the body
 - **THEN** the paragraph stays on its page and the row starts on the next page
 
+### Requirement: A keep-with-next chain that must leave its page
+
+A `w:keepNext` paragraph (ECMA-376 Part 1 §17.3.1.15) SHALL hold its last line where the next block opens. When that block cannot open on the page, the nearest whole kept paragraph that may split SHALL give its last lines to the next page in compatibility mode 15. Otherwise the chain SHALL move from its head. A chain that starts its page or column SHALL NOT move from its head. In a section with one column, the height of the chain SHALL NOT change this.
+
+#### Scenario: A chain of three in mode 15
+
+- **GIVEN** a five-line `w:keepNext` paragraph, a one-line `w:keepNext` paragraph, and a paragraph that cannot open on the page
+- **WHEN** layout paginates the body in compatibility mode 15
+- **THEN** the first paragraph keeps its first three lines on the page
+- **AND** its last two lines open the next page, followed by the other two paragraphs
+
+#### Scenario: Which paragraph may split
+
+- **GIVEN** a `w:keepNext` chain that must leave its page in compatibility mode 15
+- **WHEN** layout reads the kept paragraphs from the overflow back to the top of the page
+- **THEN** a paragraph with `w:keepLines` (§17.3.1.14) moves whole
+- **AND** a paragraph under `w:widowControl` (§17.3.1.44) gives two lines only when it has four or more
+- **AND** a paragraph without widow control gives one line when it has two or more
+- **AND** the part of a paragraph that continues at the top of a page counts its own lines
+
+#### Scenario: Modes before 15
+
+- **GIVEN** the same chain of three in compatibility mode 12 or 14
+- **WHEN** layout paginates the body
+- **THEN** no paragraph gives lines and the chain moves whole from its head
+
+#### Scenario: A chain that starts the page with no paragraph that may split
+
+- **GIVEN** one-line `w:keepNext` paragraphs that fill a page from its top, before a paragraph that cannot open there
+- **WHEN** layout paginates the body
+- **THEN** every kept paragraph stays and the last paragraph opens the next page
+
+#### Scenario: A chain taller than a page below other content
+
+- **GIVEN** content, then a chain of one-line `w:keepNext` paragraphs that is taller than a page, in a section with one column
+- **WHEN** layout paginates the body in compatibility mode 14 or 15
+- **THEN** the chain starts the next page and flows from there
+
+### Requirement: Keep-with-next chains that keep the earlier rule
+
+A section with columns (`w:cols`, §17.6.4) SHALL keep the earlier rule for a `w:keepNext` chain taller than a column: the chain SHALL NOT move, and no paragraph SHALL give lines for it. Before compatibility mode 15, a chain whose head directly follows a `w:framePr` paragraph (§17.3.1.11) or a floating table (`w:tblpPr`, §17.4.57) SHALL keep the same rule for a chain taller than a page.
+
+#### Scenario: A chain taller than a column in a section with columns
+
+- **GIVEN** content, then a chain of `w:keepNext` paragraphs that is taller than a column, in a section with two columns
+- **WHEN** layout paginates the body in compatibility mode 14 or 15
+- **THEN** the chain does not move, no paragraph gives lines, and the chain flows from where it starts
+
+#### Scenario: A chain after a frame paragraph before mode 15
+
+- **GIVEN** content, a `w:framePr` paragraph, then a `w:keepNext` chain that is taller than a page
+- **WHEN** layout paginates the body in compatibility mode 12 or 14
+- **THEN** the chain does not move and flows from where it starts
+- **AND** an incremental layout after an edit in the chain equals a full layout
+
+#### Scenario: A chain after a floating table before mode 15
+
+- **GIVEN** content, a table with `w:tblpPr`, then a `w:keepNext` chain that is taller than a page
+- **WHEN** layout paginates the body in compatibility mode 12 or 14
+- **THEN** the chain does not move and flows from where it starts
+- **AND** an incremental layout after an edit in the chain equals a full layout
+
+### Requirement: Keep-with-next chains with a floating object
+
+When a member of a `w:keepNext` chain anchors a floating object that wraps text (`wp:anchor`, ECMA-376 Part 1 §20.4.2.3), the chain SHALL keep the earlier rule for a chain taller than a page in every compatibility mode: the chain SHALL NOT move, and no paragraph SHALL give lines for it. A chain with such a member that fits its page SHALL stay on that page.
+
+#### Scenario: A chain head with a square-wrapped picture
+
+- **GIVEN** two lines, then a `w:keepNext` chain whose head anchors a picture with `wp:wrapSquare`, and the chain and the picture fit the page
+- **WHEN** layout paginates the body in compatibility mode 15
+- **THEN** the document has one page, with the same lines as without `w:keepNext`
+- **AND** an incremental layout after an edit in the chain equals a full layout
+
 ### Requirement: Header rows above a row taller than a page
 
 Authored header rows SHALL NOT hold a `w:cantSplit` body row taller than a page on their page, even at the page top. Only repeated header rows SHALL hold it. In compatibility mode 15 and later, authored header rows below other content SHALL first move to the next page by themselves, together with a kept group that opens the body. A header row group taller than a page SHALL place and keep as body rows.
@@ -594,20 +667,72 @@ The layout engine SHALL move text that kinsoku keeps together to the next line a
 - **THEN** `123ヵ` stays whole on the second line
 - **AND** at 33 pt it breaks after `123`
 
-### Requirement: East Asian punctuation fitting only on justified paragraphs
+### Requirement: East Asian punctuation fitting by alignment and compatibility mode
 
-The layout engine SHALL fit a line by compressing East Asian punctuation against measured glyph bounds only when the paragraph alignment is justified (`w:jc` `both`, `distribute`, `thaiDistribute`, or a kashida value) and the document defaults (`w:rPrDefault`) name an East Asian face. Other paragraphs SHALL wrap instead of fitting. Adjacent full-width punctuation pairs compress at every alignment.
+The layout engine SHALL fit a line by compressing East Asian punctuation against measured glyph bounds only when the document defaults (`w:rPrDefault`) name an East Asian face. In compatibility mode 15 and later, it SHALL fit only justified paragraphs (`w:jc` `both`, `distribute`, `thaiDistribute`, or a kashida value); other paragraphs SHALL wrap instead. A legacy compatibility mode SHALL fit lines at every alignment. Spaces SHALL join a fit only before a character that may not start a line.
 
-#### Scenario: A left-aligned paragraph wraps instead of compressing
+#### Scenario: A left-aligned paragraph in compatibility mode 15 wraps instead of compressing
 
-- **GIVEN** document punctuation compression and a line that fits only when its punctuation compresses
+- **GIVEN** compatibility mode 15, document punctuation compression, and a line that fits only when its punctuation compresses
 - **WHEN** the paragraph is left-aligned, centered, or right-aligned
 - **THEN** the line wraps instead of fitting
 - **AND** the same paragraph fits the line when it is justified
 
+#### Scenario: A space before a wrapping word does not compress the line
+
+- **GIVEN** a line in any compatibility mode whose last ideograph is followed by a space and a Latin word that wraps
+- **WHEN** the space alone overflows the measure
+- **THEN** the line keeps its natural punctuation advances and the space trails it
+
+### Requirement: East Asian punctuation fitting in legacy compatibility modes
+
+In a legacy compatibility mode (`w:compatSetting` `compatibilityMode` absent, 11, 12, or 14), punctuation fitting SHALL apply at every alignment. An East Asian candidate group SHALL join a line only when the compression it needs, less what its own marks can give, is at most half its natural advance. Latin words and numbers count when the group ends in a closing mark or Latin closing quote. Groups of marks only, or with other text or spaces, kana fits, and hanging marks skip the limit.
+
+#### Scenario: A legacy mode fits lines at every alignment
+
+- **GIVEN** no declared compatibility mode, or mode 11, 12, or 14, with document punctuation compression and an East Asian default face
+- **WHEN** a left-aligned, centered, right-aligned, or justified line fits one more ideograph only when its punctuation compresses
+- **THEN** the line fits it, in Simplified Chinese, Traditional Chinese, Japanese, or no declared language
+
+#### Scenario: A legacy group of a Latin word and a final mark admits at most half its advance
+
+- **GIVEN** a legacy-mode line of ideographs and four commas followed by the group `ab。`
+- **WHEN** the group needs more than half its natural advance after its mark drops its trailing half
+- **THEN** the group wraps at every alignment, while compatibility mode 15 still fits the justified line
+
+#### Scenario: A legacy group that ends in a Latin closing quote admits at most half its advance
+
+- **GIVEN** a legacy-mode line of ideographs and six commas followed by the group `ab”`
+- **WHEN** the group needs more than half its natural advance after the quote counts its trailing half as given
+- **THEN** the group wraps, while compatibility mode 15 still fits the justified line
+
+#### Scenario: A legacy line admits at most half an ideograph of compression
+
+- **GIVEN** a legacy-mode 12 pt line `甲。乙，丙` whose two blank sides could give more than 6 pt
+- **WHEN** the measure is 54 pt, 6 pt short of the natural width
+- **THEN** `丙` joins the line at every alignment
+- **AND** at 53.9 pt it wraps, while compatibility mode 15 still fits the justified line
+
+### Requirement: Korean text in legacy East Asian punctuation fitting
+
+In a legacy compatibility mode, a candidate group with Hangul text, or text whose East Asian language (`w:lang` `w:eastAsia`) is Korean, SHALL wrap instead of fitting. A Korean-language mark, and a mark after Hangul on the line, SHALL keep its advance; Korean text without marks SHALL NOT stop other marks from compressing.
+
+#### Scenario: Korean text wraps in a legacy mode
+
+- **GIVEN** a legacy-mode line that fits one more character only when its punctuation compresses
+- **WHEN** that character is Hangul, or text in a Korean language
+- **THEN** the character wraps at every alignment
+
+#### Scenario: A legacy mode compresses no Korean mark
+
+- **GIVEN** a legacy-mode left-aligned line whose only marks are Korean-language marks, or marks after Hangul
+- **WHEN** the next Chinese ideograph fits only when those marks compress
+- **THEN** the ideograph wraps
+- **AND** marks before Hangul on the line still compress, and compatibility mode 15 compresses Korean marks on a justified line
+
 ### Requirement: East Asian punctuation fitting capacity
 
-Justified East Asian lines SHALL distribute punctuation compression across available blank sides. The layout SHALL compare required compression against available expansion before admitting the next ordinary glyph.
+Lines that fit East Asian punctuation SHALL distribute compression across available blank sides. The layout SHALL compare required compression against available expansion before admitting the next ordinary glyph.
 
 #### Scenario: Punctuation compression allocation and admission
 
@@ -616,7 +741,7 @@ Justified East Asian lines SHALL distribute punctuation compression across avail
 
 #### Scenario: Two blank sides fit more than half a glyph
 
-- **GIVEN** a justified 12 pt line `甲。乙，丙` followed by more ideographs, with document punctuation compression
+- **GIVEN** a justified 12 pt line `甲。乙，丙` followed by more ideographs, with document punctuation compression, in compatibility mode 15
 - **WHEN** the measure is 48.6 pt, 11.4 pt short of the natural width
 - **THEN** the whole line fits by compressing both blank sides
 - **AND** at 48.5 pt the last ideograph wraps
@@ -633,6 +758,17 @@ Justified East Asian lines SHALL distribute punctuation compression across avail
 - **GIVEN** a closing mark followed by an opening mark, two closing marks, or two opening marks
 - **WHEN** the line needs compression to fit
 - **THEN** both blank sides at that seam compress
+
+### Requirement: East Asian punctuation fitting around inline objects
+
+A line that fits East Asian punctuation and holds inline objects (`wp:inline` in `w:drawing`, or `w:pict`) SHALL compress punctuation on both sides of each object, in every compatibility mode. Each object SHALL keep its advance and move with the text before it. A line beside a float, or with a right-to-left object, SHALL wrap. A paragraph with an inline object SHALL use the mixed-line rules, so `w:noPunctuationKerning` turns fitting off.
+
+#### Scenario: Punctuation before a picture compresses
+
+- **GIVEN** a justified line with punctuation seams, then an inline picture, then ideographs, and document punctuation compression
+- **WHEN** the next ideograph fits only when the seams compress
+- **THEN** the seams compress and the picture moves left by the same amount
+- **AND** the picture keeps its width
 
 ### Requirement: Punctuation pair classes by language
 
@@ -747,6 +883,62 @@ The mark's run language (`w:lang` `w:eastAsia`) SHALL select its blank sides. A 
 - **GIVEN** the same line with a Simplified Chinese `？`
 - **WHEN** the mark overflows the measure by 6 pt
 - **THEN** the mark starts at the margin
+
+### Requirement: Alternate line-break rules
+
+With `w:useAltKinsokuLineBreakRules` before `w:compatSetting` `compatibilityMode` 15, a line-end mark from U+2000 up outside the hanging set of its run language (`w:lang` `w:eastAsia`) SHALL NOT hang. Only Japanese `、。，．` SHALL stay in that set. When `w:characterSpacingControl` compresses punctuation, a mark with a blank right half SHALL pass the margin only by the overflow, up to that half. A larger overflow SHALL wrap it unless interior blank sides make room. Other marks SHALL wrap.
+
+#### Scenario: Only the overflow passes the margin
+
+- **GIVEN** a justified line of nineteen 24 pt ideographs and a Simplified Chinese 24 pt `，`, with `w:characterSpacingControl` set to `compressPunctuation`, `w:useAltKinsokuLineBreakRules`, and `compatibilityMode` 14
+- **WHEN** the mark overflows the measure by 6 pt
+- **THEN** the mark starts 24 pt before the margin, and the ideographs keep their advances
+- **AND** a 13 pt overflow wraps the mark with the ideograph before it
+
+#### Scenario: A mark without a blank right half wraps
+
+- **GIVEN** the same line with a Traditional Chinese `，` or a Simplified Chinese `？`
+- **WHEN** the mark overflows the measure by 1 pt
+- **THEN** the mark wraps with the ideograph before it, and optical fitting does not compress it
+
+#### Scenario: Mode 15 ignores the setting
+
+- **GIVEN** the same line in `compatibilityMode` 15
+- **WHEN** the mark overflows the measure by 6 pt
+- **THEN** only its blank half hangs, and the ideographs spread to meet it
+
+### Requirement: Semicolon bearings in optical fitting
+
+In optical fitting, an interior `；` SHALL give up its blank half in every compatibility mode. A final `；` SHALL keep it.
+
+#### Scenario: An ideograph fits after an interior semicolon
+
+- **GIVEN** a justified line of eighteen 24 pt ideographs and an interior 24 pt `；`, with document punctuation compression
+- **WHEN** one more ideograph overflows the measure by 6 pt
+- **THEN** the semicolon gives up 6 pt and the ideograph stays on the line
+
+### Requirement: Formatting of a hanging mark ends before its compressed blank
+
+When `w:characterSpacingControl` compresses punctuation, the run formatting of a hanging line-end mark (`w:overflowPunct`) with a trailing blank side SHALL end before that blank, clear of the glyph's ink: `w:highlight`, `w:shd`, `w:u`, `w:strike`, `w:ins`, and `w:del`. The glyph, its box, line breaks, and caret positions SHALL NOT change, and screen paint and PDF export SHALL agree. A mark that moves to the next line SHALL take its hang with it.
+
+#### Scenario: A highlighted closing mark ends its highlight at the start of its blank half
+
+- **GIVEN** a justified, highlighted line of nineteen 24 pt ideographs and a 24 pt `。`, with `w:characterSpacingControl` set to `compressPunctuation`
+- **WHEN** the mark overflows the measure by 6 pt
+- **THEN** the highlight and underline end at the margin
+- **AND** with an 18 pt overflow they end 12 pt past the margin, at the start of the mark's blank half
+
+#### Scenario: Without compression the formatting covers the whole mark
+
+- **GIVEN** the same line with `w:characterSpacingControl` set to `doNotCompress`, in a Korean run (`w:lang` `w:eastAsia="ko-KR"`), with `？`, or in a right-to-left paragraph (`w:bidi`)
+- **WHEN** the mark overflows the measure by 6 pt
+- **THEN** the highlight and underline cover the whole mark
+
+#### Scenario: A carried mark leaves no hang behind
+
+- **GIVEN** the same line where `」` in the next run follows the `。`
+- **WHEN** `」` cannot start a line, so the last ideograph and `。` move to the next line
+- **THEN** the first line ends at its margin, and its formatting covers its last ideograph
 
 ### Requirement: Space shrinking before hanging punctuation
 
@@ -1398,6 +1590,121 @@ A body `LISTNUM` field SHALL display the next number of its list, computed from 
 - **GIVEN** a numbered paragraph of a named list that shows `S1.`
 - **WHEN** a `LISTNUM` field that names the list at level 1 follows it, and then another numbered paragraph of the list
 - **THEN** the field displays `S2.` and the paragraph shows `S3.`
+
+### Requirement: Paragraphs inside a field instruction take no line
+
+A paragraph that starts and ends inside the field codes of one closed complex field SHALL take no line box, spacing, or list marker. The field codes run from `begin` to `separate`, or to `end` without one (ECMA-376 §17.16.18, `CT_FldChar`; §17.18.29, `ST_FldCharType`). The paragraph SHALL stay in the tree. It SHALL NOT advance list counters, in a table cell or a content control too. A join SHALL NOT absorb it.
+
+#### Scenario: An IF field's text spans paragraphs
+
+- **GIVEN** an `IF` field whose quoted text holds empty paragraphs and list paragraphs, with or without a `separate` and a saved result
+- **WHEN** the story lays out
+- **THEN** one line shows the text before the field, then the saved result with the text after the field
+- **AND** a nested field's saved result inside those paragraphs adds no line
+- **AND** Backspace at the saved result and Delete before the field each remove the character beside the caret and keep the paragraphs of the field codes
+
+#### Scenario: A content control wraps a field-code paragraph
+
+- **GIVEN** a list paragraph inside the field codes, wrapped in a block content control, at the top level of a story or in a table cell
+- **WHEN** the story lays out
+- **THEN** the paragraph takes no line and the list after the field continues as if it were absent, in both places
+
+#### Scenario: A field nested past the nesting cap
+
+- **GIVEN** a story with a field nested more than four levels deep, and an ordinary `IF` field whose field codes span paragraphs
+- **WHEN** the story lays out
+- **THEN** only the field past the cap is left out
+- **AND** the fields around it and the ordinary `IF` field still hide their field-code paragraphs
+
+#### Scenario: The mergeParagraphs command meets a field-code mark
+
+- **GIVEN** a selection whose `mergeParagraphs` join would remove a paragraph mark inside a field instruction, or the mark of the paragraph that holds `begin`
+- **WHEN** `can` or `exec` answers the command
+- **THEN** it refuses with the `unsupported` code and a reason that starts with `field-code-mark`
+- **AND** the document does not change
+
+#### Scenario: A structural insert inside the field codes
+
+- **GIVEN** field codes that hold paragraph marks
+- **WHEN** the user presses Enter, runs `splitParagraph`, or inserts a section break, in a paragraph inside them, or at the start of the paragraph where they end while the two sides do not share one line
+- **THEN** the write is refused with a reason that starts with `field-code-mark`
+- **AND** the document does not change
+- **AND** a table or a table of contents inserted with the caret in the paragraph where they end goes before the paragraph that holds `begin`
+- **AND** a rich paste there is refused, and its plain text lands after the field's `separate`
+
+#### Scenario: An automation write splits inside the field codes
+
+- **GIVEN** field codes that hold paragraph marks
+- **WHEN** an automation write would add a paragraph mark or a table in a paragraph inside them, or at the start of the paragraph where they end
+- **THEN** the planner refuses with `unsupported-capability` and the detail `field-code-mark`, which the editor API reports as `NotSupported`
+- **AND** the document does not change
+
+#### Scenario: An automation delete removes a field-code mark
+
+- **GIVEN** field codes that hold paragraph marks
+- **WHEN** an automation delete of a paragraph or a range, tracked or not, would remove one of those marks, or the mark of the paragraph that holds `begin`, and is not an untracked range delete over the whole field
+- **THEN** the planner refuses with `unsupported-capability` and the detail `field-code-mark`, which the editor API reports as `NotSupported`
+- **AND** the document does not change
+
+#### Scenario: An untracked automation range delete covers the whole field
+
+- **GIVEN** a complex field whose field codes hold paragraph marks (ECMA-376 §17.16.18, `CT_FldChar`; §17.16.23, `instrText`)
+- **WHEN** an untracked automation range delete or replacement spans paragraphs and holds every field character of the field, from `begin` through `end`
+- **THEN** the planner removes the field characters, the field codes with the paragraphs inside them, and the result, and joins what is left of the outer paragraphs, as for any range delete
+- **AND** it composes existing operations: `deleteBlock`, `joinParagraphs`, and `deleteText`
+- **AND** a range that holds only some of the field's characters, or any tracked range delete, is still refused with the detail `field-code-mark`
+
+#### Scenario: A malformed field keeps its paragraphs
+
+- **GIVEN** a field without an `end`, or a field whose field codes hold `w:t` text outside a nested field's result
+- **WHEN** the story lays out
+- **THEN** every paragraph between its characters keeps its line
+
+### Requirement: The text on either side of multi-paragraph field codes shares one line
+
+When field codes hold paragraph marks, the paragraph that holds `begin` and the paragraph where the field codes end SHALL lay out as one paragraph, with the first one's properties and the last one's direct space after (ECMA-376 §17.16.18). The tree SHALL keep both paragraphs, and each span SHALL map to its own paragraph. The first SHALL NOT advance a list counter. When the two cannot be addressed as one, each SHALL keep its line.
+
+#### Scenario: Editing on both sides of the shared line
+
+- **GIVEN** the shared line of an `IF` field whose field codes span paragraphs
+- **WHEN** a participant types, moves the caret, or presses Backspace or Delete on either side of the field codes, and a second participant edits the other side at the same time
+- **THEN** each edit lands in the paragraph that holds the text beside the caret
+- **AND** both participants converge on one line through undo, redo, save, and reopen
+
+#### Scenario: Caret stops where the two sides meet
+
+- **GIVEN** the shared line of an `IF` field whose field codes span paragraphs
+- **WHEN** the start of the result side paints at the end of the first side
+- **THEN** the caret has one stop there, and a caret at the start of the result side shows at the end of the first side
+- **AND** when the result side starts a wrapped line, or runs in the other direction, each side keeps its own stop and the caret shows where it is
+
+#### Scenario: An insert at the start of the result side
+
+- **GIVEN** a collapsed caret at the start of the result side of the shared line
+- **WHEN** the user types, composes text, presses Enter, pastes lines, inserts a section break, inserts a table, or proposes a tracked insertion, with or without a format armed there
+- **THEN** the insert lands before the field's `begin`, or before the whole line for a table
+- **AND** the field codes keep exactly their paragraph marks
+
+#### Scenario: An insert at the start of a result side that keeps its own line
+
+- **GIVEN** field codes that hold paragraph marks, where the paragraph that holds `begin` ends a section, so the two sides keep their own lines
+- **WHEN** the user presses Enter, inserts a section break, or inserts a table at the start of the result side
+- **THEN** nothing redirects the insert, and it is refused with a reason that starts with `field-code-mark`
+- **AND** the field codes keep exactly their paragraph marks
+
+#### Scenario: Vertical motion and presses past the end of a merged line
+
+- **GIVEN** a line that draws two paragraphs, from shared field codes or a resolved revision view
+- **WHEN** the caret moves Up or Down onto or off the line, or a press lands right of the line end
+- **THEN** Up and Down leave the line and land at the nearest position on the target line, in whichever paragraph holds it
+- **AND** a press past the end puts the caret at the end of the last paragraph on the line
+
+#### Scenario: List items on the shared line
+
+- **GIVEN** the paragraph that holds `begin`, or the paragraph where the field codes end, is a list item
+- **WHEN** the story lays out
+- **THEN** the shared line shows no list marker
+- **AND** only the list item of the last paragraph advances its counter
 
 ### Requirement: Header and footer lists share one count
 

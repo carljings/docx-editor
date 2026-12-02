@@ -90,17 +90,86 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'this table has a cell the editor cannot place in the grid':
     'disabledReason.tableGridUnplaceable',
   'image changes are not supported in suggesting mode': 'disabledReason.imageSuggesting',
+  'this picture cannot be replaced as a tracked change': 'disabledReason.imageTrackedReplace',
   // Keyed on the equation lane's `can` refusals, which the equation popover shows.
   'compact linear editing cannot preserve this equation source formatting':
     'disabledReason.equationSourceFormatting',
   // Keyed on `NO_LINEAR_FORM_EQUATION_REFUSAL` in the engine's equation lane.
   'compact linear text cannot spell this equation': 'disabledReason.equationNoLinearForm',
+  // Keyed on the matrix refusals in `surface-equation-compact-reasons.ts`.
+  'compact linear text cannot spell the properties of this matrix': 'disabledReason.equationMatrix',
+  'compact linear text spells a delimiter only as one fence pair around a matrix':
+    'disabledReason.equationMatrixDelimiter',
+  'compact linear text spells only (), [], ||, and ‖‖ around a matrix':
+    'disabledReason.equationMatrixFence',
+  'compact linear text cannot spell the text of a matrix cell': 'disabledReason.equationMatrixCell',
+  'compact linear text cannot spell text that starts a matrix':
+    'disabledReason.equationMatrixNotationText',
+  'every row of a matrix needs the same number of cells': 'disabledReason.equationMatrixRagged',
+  // Keyed on `COMPACT_SYNTAX_REFUSAL`: the popover's own text already says to check the syntax.
+  'the linear text is not a valid equation': 'equationPopup.refused',
+  'the linear text is too large for one equation': 'disabledReason.equationTooLarge',
+  'the linear text is longer than 512 characters': 'disabledReason.equationTextTooLong',
+  'a matrix can have at most 64 rows and 64 columns': 'disabledReason.equationMatrixTooLarge',
+  'this equation is too large to edit as compact linear text':
+    'disabledReason.equationTooLargeToEdit',
   'equation replacement is not supported in suggesting mode': 'disabledReason.equationSuggesting',
   'in suggesting mode, remove the whole equation block rather than one equation':
     'disabledReason.equationSuggestingDisplay',
   // Keyed on `PICTURE_SELECTED_INSERT_REASON` in the engine's image lane.
   'in suggesting mode, a picture cannot be inserted while a drawing is selected; place the caret in text to insert a picture':
     'disabledReason.pictureSelected',
+  // Keyed on `INSERT_POSITION_REASON`, `INSERT_FIELD_RESULT_REASON`, and `INSERT_TABLE_REASON`
+  // in the engine's `image-byte-command-gates.ts`; the sentences must stay the same.
+  "a picture cannot go inside another author's suggestion here; move the caret out of the link or content control":
+    'disabledReason.pictureInsertForeign',
+  'a picture cannot be inserted here; move the caret': 'disabledReason.pictureInsertRefused',
+  'tracked changes need a non-empty author': 'disabledReason.trackedAuthor',
+  // Keyed on `TOC_READ_ONLY_REFUSAL` and `TOC_BLOCK_REFUSAL` in `surface-toc-ranges.ts`.
+  'the table of contents is generated and read-only': 'disabledReason.tocReadOnly',
+  'this would land inside the table of contents; add a paragraph after this line first':
+    'disabledReason.tocBlock',
+  // Keyed on `INVALID_PICTURE_REASON` and `INVALID_PREVIEW_REASON` in `editor-point-target.ts`.
+  'the picture is not a valid image of a supported type': 'disabledReason.pictureInvalid',
+  'the preview is not a valid picture of a supported type': 'disabledReason.previewInvalid',
+  'a picture cannot go here; move the caret away from the field or note reference':
+    'disabledReason.pictureInsertPosition',
+  'a picture cannot be inserted inside a field result; place the caret outside the field':
+    'disabledReason.pictureInsertFieldResult',
+  'a picture cannot be inserted inside text in a table cell; move the caret to the start or end of the cell text':
+    'disabledReason.pictureInsertTableCell',
+  // Keyed on `MODE_CHANGED_REASON` in the engine's `image-byte-command-gates.ts`.
+  'the editing mode changed; run the command again': 'disabledReason.editingModeChanged',
+  // Keyed on `FIELD_RESULT_REASON`, `REPLACE_POSITION_REASON`, and `CROWDED_PARAGRAPH_REASON`
+  // in `image-byte-command-gates.ts`, and `LINKED_REASON` in `embedded-objects.ts`.
+  'suggesting mode cannot propose a replacement inside a field result':
+    'disabledReason.replaceFieldResult',
+  'suggesting mode cannot propose the replacement at this position':
+    'disabledReason.replacePosition',
+  'suggesting mode cannot propose a replacement in a paragraph this large, with more than 128 pictures and objects or too much content; replace it in editing mode':
+    'disabledReason.replaceCrowded',
+  'a linked object keeps its external target and cannot be replaced': 'disabledReason.objectLinked',
+  // Keyed on the object replacement reasons in `embedded-objects.ts`, and the composition
+  // refusal in `image-byte-command-gates.ts`.
+  'this embedded object has no position of its own in the text, so suggesting mode cannot propose its replacement':
+    'disabledReason.replaceNoPosition',
+  'a picture content control holds one picture, so suggesting mode cannot propose a replacement':
+    'disabledReason.replacePictureControl',
+  'an object in this part cannot take a new data part': 'disabledReason.objectOwner',
+  'the markup of this embedded object is too large or too deeply nested to rewrite':
+    'disabledReason.objectTooLarge',
+  'this embedded object refers to an external or missing part, so suggesting mode cannot propose a copy of it':
+    'disabledReason.replaceUnresolved',
+  'the package has no free name for a new data part': 'disabledReason.objectNoPartName',
+  'the relationships of the part that holds this object cannot be written':
+    'disabledReason.objectRelationships',
+  'this embedded object has no preview and data to replace': 'disabledReason.objectNoParts',
+  'this embedded object is a tracked deletion': 'disabledReason.objectTrackedDeletion',
+  'text is being composed; try again after it ends': 'disabledReason.textComposing',
+  // Keyed on `MOVE_SOURCE_REASON` and `MOVE_DESTINATION_REASON` in `embedded-objects.ts`.
+  'this embedded object is the source of a tracked move': 'disabledReason.objectMoveSource',
+  'suggesting mode cannot propose a replacement inside a tracked move; replace it in editing mode':
+    'disabledReason.replaceMoveDestination',
   'the insert target is stale; insert the image again': 'imageInsert.errors.staleTarget',
   'the insert target story is no longer active': 'imageInsert.errors.staleTarget',
   'the insert target is no longer attached': 'imageInsert.errors.staleTarget',
@@ -172,9 +241,10 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
     'disabledReason.lockedSectionBreak',
   'a section break cannot be inserted in locked or linked content':
     'disabledReason.lockedContentBreak',
-  // Keyed on the bulk review refusals in the engine's `docx-editor-review-commands.ts`; the
-  // sentences must stay the same.
+  // Keyed on the bulk review and review navigation refusals in the engine's
+  // `docx-editor-review-commands.ts`; the sentences must stay the same.
   'no eligible selected changes to review': 'disabledReason.noReviewChanges',
+  'no visible changes to review': 'disabledReason.noReviewChanges',
   'these changes would also resolve changes the filter hides; clear the filter to review them first':
     'disabledReason.reviewHiddenChanges',
   'these changes would also resolve changes the selection leaves out; decide each card':

@@ -15,6 +15,7 @@
 import type { SemanticSelection, CaretGeometry } from '@docx-editor.dev/core/layout';
 import {
   applySelectionToDom,
+  domSelectionEndsInFieldAtom,
   domSelectionTouchesPages,
   pageIndexOfNode,
   selectionsEqual,
@@ -35,6 +36,8 @@ import {
   type ComposingBase,
 } from './surface-composition-commit.ts';
 import { paintedTextOf, paragraphReplacePlan } from './surface-input.ts';
+import { hostDocumentOf } from './host-realm.ts';
+import { isComposingKeyEvent, trackInputMethodCommits } from './input-method-keys.ts';
 import { collapsedAt } from './surface-selection-ops.ts';
 import { pagesOwnSelection } from './surface-selection-owner.ts';
 import type {
@@ -57,6 +60,8 @@ const INPUT_METHOD_ECHO_MS = 250;
 
 export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): SurfaceSelectionSync {
   const { pagesLayer, session } = deps;
+  // The key that commits a composition after `compositionend` is classified on the document.
+  trackInputMethodCommits(hostDocumentOf(pagesLayer));
   /** The selection's document is the pages' own, wherever they are now. */
   const hostDocument = (): Document => pagesLayer.ownerDocument;
 
@@ -129,8 +134,13 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
    * anchor and aborts or duplicates the session) and reconciles once when it ends.
    */
   let composing = false;
+  /** Whether this composition's text goes when it ends (`compositionDropped`). */
+  let composingDropped = false;
   /** The paragraph the composition started in, so the right one is reconciled. */
   let composingParagraph: string | null = null;
+  // The story the composition started in, as a key: a note that another participant removes
+  // closes under the composition, and its text then has nowhere to go.
+  let composingStory: string | null = null;
   /**
    * Whether this composition began over a range spanning more than one paragraph.
    *
@@ -208,8 +218,12 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
     // on the already-current caret cannot authorize a later stale echo.
     userSelectionGesture = false;
     rememberSelectionPage(domSelection);
-    if (selectionsEqual(next, deps.selection())) return;
-    deps.setSelection(next);
+    // An end inside a field result maps to the atom's edge, so the band the browser shows
+    // covers less than the selection. Write the selection back, or an edit removes a field
+    // the user saw only part of. The written ends sit outside the atom, so this cannot loop.
+    const snapped = domSelectionEndsInFieldAtom(pagesLayer, domSelection);
+    if (!selectionsEqual(next, deps.selection())) deps.setSelection(next);
+    if (snapped) mirrorToDom();
   };
 
   /**
@@ -564,6 +578,7 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
     noteKeyDown(event) {
       if (event.key !== 'Unidentified' && event.keyCode !== 229 && !event.isComposing)
         inputMethodEchoUntil = Number.NEGATIVE_INFINITY;
+      return composing || isComposingKeyEvent(event);
     },
 
     browserSelectionTrusted: () => !inputMethodEchoing() || gestureSinceInputMethodEdit,
@@ -651,6 +666,7 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
       // test of this would pass with the call removed.
       adoptPendingUserSelection();
       composing = true;
+      composingDropped = deps.compositionDropped?.() === true;
       const selection = deps.selection();
       // Over the last composition's unpainted commit the layout is a pass behind; the caret is
       // just past text that commit placed, so neither a prompt nor a control can claim it.
@@ -659,6 +675,7 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
         selection.anchor.paragraphId !== selection.head.paragraphId ||
         (!carried && deps.compositionUsesTyping?.() === true);
       composingParagraph = selection.head.paragraphId;
+      composingStory = JSON.stringify(deps.storyScope());
       const collapsed =
         !composingAcrossParagraphs && selection.anchor.offset === selection.head.offset;
       const controlId = collapsed && !carried ? deps.insertOwner?.() : undefined;
@@ -692,8 +709,17 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
       const scope = deps.storyScope();
       const before = session.revisionFor(scope);
       let queued = false;
+      const startedIn = composingStory;
+      composingStory = null;
 
-      if (acrossParagraphs) {
+      // The story closed under the composition (a removed note), or a drawing selected as an
+      // object keeps the keys (`compositionDropped`): commit nothing, and the repaint below
+      // clears what the browser wrote.
+      const dropped =
+        composingDropped || (startedIn !== null && startedIn !== JSON.stringify(scope));
+      composingDropped = false;
+
+      if (!dropped && acrossParagraphs) {
         // THE EVENT CARRIES THE ANSWER, so the painted DOM never has to be asked. `data` on
         // `compositionend` is the finished composed string, which is the one thing a
         // two-paragraph readback would have had to recover from a page the browser rewrote
@@ -707,7 +733,7 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
         landComposed();
         session.beginComposition(scope);
         if (text.length > 0) deps.replaceSelectionWith?.(text);
-      } else {
+      } else if (!dropped) {
         // The composed text is in the DOM and nowhere else. Read it back, diff it against
         // what the model holds for that paragraph, and commit the difference — the only
         // route by which an IME edit can reach the tree, since it could not be intercepted.

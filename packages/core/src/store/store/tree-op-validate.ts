@@ -416,13 +416,21 @@ export function validateTreeOp(
     return validateInsertFragment(part, op);
   }
 
-  if (op.op === 'insertTable') {
-    return validateInsertTable(part, op);
+  if (op.op === 'insertTable' || op.op === 'insertToc') {
+    // A split anchor is judged as the split it performs first, then as the block it places.
+    if (op.splitAt !== undefined) {
+      const split = validateTreeOp(
+        part,
+        { op: 'splitParagraph', paragraphId: op.beforeParagraphId, offset: op.splitAt },
+        options
+      );
+      if (split) return split;
+    }
+    return op.op === 'insertTable' ? validateInsertTable(part, op) : validateInsertToc(part, op);
   }
   if (op.op === 'moveTable') return validateMoveTable(part, op);
   if (op.op === 'insertParagraphBesideTable') return validateInsertParagraphBesideTable(part, op);
 
-  if (op.op === 'insertToc') return validateInsertToc(part, op);
   if (op.op === 'replaceTocResult') return validateReplaceTocResult(part, op);
   if (op.op === 'removeToc') return validateRemoveToc(part, op);
   if (op.op === 'rewriteTocPageNumbers') return validateRewriteTocPageNumbers(part, op);
@@ -593,7 +601,7 @@ export function validateTreeOp(
     }
     const restriction = nodeTouchesContentRestriction(part, op.equationId);
     if (restriction) return restriction;
-    if (op.op === 'setMathEquation' && !parseLinearMath(op.linear).ok) {
+    if (op.op === 'setMathEquation' && !mathEquationInputIsValid(op)) {
       return 'invalid-property-value';
     }
     return null;
@@ -792,7 +800,7 @@ export function validateTreeOp(
         const refusal = coveredTextFormDefinitionRefusal(part, paragraph, op.start, op.end);
         if (refusal) return refusal;
       }
-      const struck = op.revision && controlsStruckWhole(part, paragraph, op.start, op.end);
+      const struck = op.revision && controlsStruckWhole(part, paragraph, op.start, op.end, op);
       return rejectContentEdit(part, paragraph, op.start, op.end, {
         struckWhole: struck || undefined,
       });
@@ -960,3 +968,15 @@ export {
 } from './tree-op-section-address.ts';
 
 export { contentControlAtCaret } from './tree-op-validate-controls.ts';
+
+/**
+ * Exactly one of `linear` and `expression` is set. Compact text is parsed here. An expression is
+ * checked and written once at apply, so its refusal can carry the specific
+ * `EquationExpressionRejection` as the result `detail`.
+ */
+function mathEquationInputIsValid(op: Extract<TreeDocOp, { op: 'setMathEquation' }>): boolean {
+  const hasLinear = op.linear !== undefined;
+  const hasExpression = op.expression !== undefined;
+  if (hasLinear === hasExpression) return false;
+  return hasExpression || (typeof op.linear === 'string' && parseLinearMath(op.linear).ok);
+}

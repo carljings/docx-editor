@@ -72,6 +72,13 @@ export interface PaginatedSurfaceOptions {
    * complex field results are not supported. Refused with a {@link collaborationModel}.
    */
   readonly fieldResults?: FieldResultsMode;
+  /**
+   * The moment DATE and TIME fields with a `\@` picture show. Display only: the document keeps the
+   * saved results. An export shows the date only when the host passes it to the exporter as
+   * `fieldDate`. Absent, fields show their saved results. Refused with the `editable`
+   * {@link fieldResults} mode.
+   */
+  readonly fieldDate?: Date;
   readonly measurer?: TextMeasurer;
   /** Ambient author for tracked edits. Required before suggesting can write anything. */
   readonly author?: string;
@@ -158,8 +165,9 @@ export interface PaginatedSurfaceOptions {
    * Who resolves a pointer to a caret.
    *
    * `'engine'` (the default) answers from the layout records, which is what makes a click in
-   * a margin, an indent or a cell's padding land where it was aimed. `'native'` binds no
-   * pointer handlers and leaves the browser's own caret placement in charge.
+   * a margin, an indent or a cell's padding land where it was aimed. `'native'` leaves the
+   * browser's own caret placement in charge. It binds only the click listeners that open a
+   * note from its number: a tap, a click from assistive technology, and `dblclick`.
    */
   readonly pointer?: 'engine' | 'native';
   /** How the caret moves through a content-locked inline control; see `LockedControlNavigation`. */

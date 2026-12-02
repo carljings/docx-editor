@@ -8,7 +8,12 @@ import { framedTokenJoin } from './layout-cache.ts';
 import type { ExclusionZone, ExclusionColumnLayout } from './drawing-exclusion.ts';
 import type { BlockFragmentRecord, LayoutBox, PageRecord } from './semantic-records.ts';
 import { isOutOfFlowFragment } from './fragment-flow.ts';
-import { floatingTableZone, leavesNoPassage } from './table-wrap-zone.ts';
+import {
+  bandRisesAboveText,
+  floatingTableZone,
+  leavesNoPassage,
+  raisedAboveText,
+} from './table-wrap-zone.ts';
 import {
   positionedTablesByAnchor,
   positionedTableAnchors,
@@ -28,7 +33,6 @@ import {
   readTableStructure,
   type SemanticTableStructure,
   type TableAnchorFrames,
-  type TableFloatPosition,
 } from './semantic-table.ts';
 import { positionedTableOriginX } from './table-origin.ts';
 import { pinnedTableBreak } from './table-pinned-break.ts';
@@ -156,23 +160,6 @@ export function addFloatingTableExclusions(
 
 const NO_DISTANCES = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 });
 
-/**
- * Whether a text-anchored table rises above its anchor: an offset more negative than the one
- * twip of storage bias that an authored `w:tblpY="0"` carries, and no vertical alignment.
- */
-function raisedAboveText(float: TableFloatPosition): boolean {
-  return float.vertAnchor === 'text' && !float.ySpec && float.yPt < -0.051;
-}
-
-/**
- * Whether the band of a text-anchored table rises above its anchor top: the offset less the
- * `w:topFromText` distance is more negative than the one twip of storage bias.
- */
-function bandRisesAboveText(float: TableFloatPosition): boolean {
-  const top = float.distances?.top ?? 0;
-  return float.vertAnchor === 'text' && !float.ySpec && float.yPt - top < -0.051;
-}
-
 /** Whether the column being filled is the whole text width: a single-column section. */
 function singleColumn(columnWidth: number, textWidth: number): boolean {
   return columnWidth >= textWidth - 0.5;
@@ -292,6 +279,8 @@ export interface FloatAdmissionFlow {
   /** Vertical frames on this page. The text frame starts at the body cursor. */
   readonly verticalFrames: TableVerticalAnchorFrames;
   readonly bottom: number;
+  /** Another positioned table waits for the same anchor (`sharesAnchor` in `table-float-position.ts`). */
+  readonly sharesAnchor?: boolean;
 }
 
 const flowTop = (flow: FloatAdmissionFlow): number => flow.verticalFrames.text.top;
@@ -310,7 +299,8 @@ export function admitsAtAnchor(
   deps: TableFlowDeps,
   flow: FloatAdmissionFlow
 ): boolean {
-  if (hasEarlierCellExclusions(table, flow.zones, deps, flow.page)) return false;
+  const cellsTop = cellsTopAtAnchor(table, deps, flow);
+  if (hasEarlierCellExclusions(table, flow.zones, deps, flow.page, cellsTop)) return false;
   if (breaksAcrossPages(table, deps, flow)) return false;
   // `w:doNotBreakWrappedTables` (ECMA-376 Part 4, 14.8.3.10) keeps every positioned table
   // whole, also one taller than a page: placement then moves it up onto the sheet.
@@ -326,6 +316,36 @@ export function admitsAtAnchor(
     !flow.allowBreak ||
     !breaksAtPageBottom(table, deps, flow)
   );
+}
+
+/**
+ * The highest top edge that a table's cells can take on the anchor's page, or `undefined` when
+ * it is not known before placement. A `w:tblpPr` (`CT_TblPPr`, ECMA-376 Part 1, 17.4.57) offset
+ * puts the top-left corner at `w:tblpY` from its vertical anchor. Placement only moves the table
+ * down from there: below earlier text, or off another floating table (`w:tblOverlap`,
+ * `CT_TblOverlap`, 17.4.56). The top is not known in five cases:
+ *
+ * - A text-frame alignment (`w:tblpYSpec`) depends on the table height.
+ * - `w:doNotBreakWrappedTables` can move the table up.
+ * - A band that rises above its anchor (a negative `w:tblpY`, or a `w:topFromText` larger than
+ *   it) can push the earlier lines down, with their pictures (`earlier-line-push.ts`).
+ * - A multi-column flow places the table in the column its anchor reaches, whose top can be
+ *   above the cursor.
+ * - Another positioned table waits for the same anchor. When one of them goes into the row
+ *   flow, it sets the anchor's position at its own top, and the others follow it there.
+ */
+function cellsTopAtAnchor(
+  table: OoxmlElement,
+  deps: TableFlowDeps,
+  flow: FloatAdmissionFlow
+): number | undefined {
+  const float = floatTableStructure(table, flow.width, deps)?.float;
+  if (!float || float.ySpec || deps.styleCascade?.doNotBreakWrappedTables) return undefined;
+  // `allowBreak` holds in a single-column flow only (`FloatAdmissionFlow`).
+  if (!flow.allowBreak || flow.sharesAnchor) return undefined;
+  // The condition of the earlier-line push in `createStackPlacement`.
+  if (float.yPt - (float.distances?.top ?? 0) < -0.051) return undefined;
+  return tableFloatOriginY(float, 0, flow.verticalFrames);
 }
 
 /** A page- or margin-positioned table that reaches below the bottom margin breaks in flow. */
@@ -770,14 +790,34 @@ const earliestExclusions = new WeakMap<
   }
 >();
 
-/** A floating table needs placement-aware row admission when earlier objects wrap its cells. */
+/**
+ * A floating table needs placement-aware row admission when earlier objects wrap its cells.
+ *
+ * With `cellsTop` (`cellsTopAtAnchor`), an object on `firstPage` (the anchor's page) whose wrap
+ * band ends above that top never wraps the cells. This holds for every wrap mode: square
+ * (`wp:wrapSquare`, `CT_WrapSquare`, ECMA-376 Part 1, 20.4.2.17), contour (`wp:wrapTight`,
+ * `CT_WrapTight`, 20.4.2.19; `wp:wrapThrough`, `CT_WrapThrough`, 20.4.2.18), and top-and-bottom
+ * (`wp:wrapTopAndBottom`, `CT_WrapTopBottom`, 20.4.2.20). The table then floats, and the text
+ * after it wraps beside it. A band that reaches down to the cells keeps the table in the row
+ * flow, also when it stands beside them.
+ */
 export function hasEarlierCellExclusions(
   table: OoxmlElement,
   zones: ReadonlyMap<number, readonly ExclusionZone[]> | undefined,
   deps: TableFlowDeps,
-  firstPage = 0
+  firstPage = 0,
+  cellsTop?: number
 ): boolean {
   if (!deps.pageExclusionZones || !zones?.size) return false;
+  if (cellsTop !== undefined) {
+    const tableOrder = firstParagraphOrder(table, deps);
+    const wrapsCells = (zone: ExclusionZone) =>
+      zone.sourceKind !== 'table' &&
+      zone.verticalBand.y + zone.verticalBand.height > cellsTop + 0.001 &&
+      (deps.paragraphOrderIndex?.(zone.anchorParagraphId) ?? zone.sourceOrder) < tableOrder;
+    if (zones.get(firstPage)?.some(wrapsCells)) return true;
+    return hasEarlierCellExclusions(table, zones, deps, firstPage + 1);
+  }
   let memo = earliestExclusions.get(deps);
   if (memo?.zones !== zones) {
     const remainingOrders: [number, number][] = [];

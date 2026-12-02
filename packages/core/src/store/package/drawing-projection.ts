@@ -77,6 +77,9 @@ export type { GroupPictureProjection } from './drawing-group-picture.ts';
 
 export type { DrawingDiagnostic, DrawingProjectionLimits };
 
+/** The most members one group names in `group-member-not-shown` diagnostics. */
+const MAX_OMITTED_MEMBER_DIAGNOSTICS = 16;
+
 function removeSupersededDrawingDiagnostic(
   diagnostics: DrawingDiagnostic[],
   superseded: DrawingDiagnostic
@@ -237,6 +240,14 @@ export interface DrawingProjection {
   readonly textboxStory: TextboxStoryProjection | null;
   /** Text box members of a `wpg:wgp` group, laid out read-only; absent when none has text. */
   readonly groupTextboxes?: readonly GroupTextboxProjection[];
+  /**
+   * With a member of `groupTextboxes` that fits its text (`fitsText`): the bottom, in extent
+   * EMU, of the group's members that keep their authored box. Layout fits the group to it
+   * (`fitGroupTextboxes`). A group whose members change size clears it on its fitted
+   * projection; one whose members keep their size stays the same projection, and fitting it
+   * again gives that projection back.
+   */
+  readonly groupFixedMembersBottomEmu?: number;
   /** The title and plot types of a chart: rendered, shown by its fallback, or a placeholder. */
   readonly chartSummary?: DrawingChartSummary;
   /**
@@ -257,6 +268,16 @@ export interface DrawingProjection {
   readonly diagnostics: readonly DrawingDiagnostic[];
   /** Layout-only wrap area of an MC payload that cannot paint (`wrapFootprintProjection`). */
   readonly footprintOnly?: true;
+  /**
+   * Set by layout, never by a reader: how a turned floating DrawingML shape positions and wraps
+   * text, by its turned box or by its unturned extent (`turned-float-layout.ts`).
+   */
+  readonly turnLayout?: 'turned' | 'extent';
+  /**
+   * Set by layout with `turnLayout`: the object's `a:xfrm` turn and flips, which its wrapping
+   * polygon and a picture's paint box follow.
+   */
+  readonly layoutTurn?: Readonly<{ rotationDegrees: number; flipH: boolean; flipV: boolean }>;
 }
 
 export interface DrawingAccessibility {
@@ -1484,6 +1505,13 @@ export function projectDrawingWithState(
   if (content.paints && pictureResult.diagnostic) {
     removeSupersededDrawingDiagnostic(state.diagnostics, pictureResult.diagnostic);
   }
+  // A group that paints without some members names each of them, up to a bound.
+  for (const nodeId of (content.omittedGroupMembers ?? []).slice(
+    0,
+    MAX_OMITTED_MEMBER_DIAGNOSTICS
+  )) {
+    state.diagnostics.push({ code: 'group-member-not-shown', nodeId, detail: null });
+  }
   return freezeDrawingProjection(
     Object.freeze({
       drawingNodeId: drawing.id,
@@ -1509,6 +1537,9 @@ export function projectDrawingWithState(
       ...(content.groupPictureLayers ? { groupPictureLayers: content.groupPictureLayers } : {}),
       textboxStory: content.textboxStory,
       ...(content.groupTextboxes ? { groupTextboxes: content.groupTextboxes } : {}),
+      ...(content.groupFixedMembersBottomEmu !== undefined
+        ? { groupFixedMembersBottomEmu: content.groupFixedMembersBottomEmu }
+        : {}),
       ...(content.chartSummary ? { chartSummary: content.chartSummary } : {}),
       locks,
       effects: pictureResult.effects,

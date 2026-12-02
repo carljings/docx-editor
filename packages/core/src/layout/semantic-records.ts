@@ -26,6 +26,7 @@ import type { InlineDrawingRecord, AnchoredDrawingRecord } from './drawing-layou
 import type { ImageResourceState } from '../store/package/image-resources.ts';
 import type { RevisionAttribution } from './revision-projection.ts';
 import type { ResolvedRunStyle } from './run-style.ts';
+import type { LineEffectRoom } from './run-text-effect-extent.ts';
 import type { FontSlot } from './script-itemization.ts';
 import type { ResolvedCellBorders } from './table-borders.ts';
 import type { EquationSpanRecord } from './equation-layout.ts';
@@ -38,7 +39,6 @@ export type {
   AnchoredDrawingRecord,
   DrawingGeometry,
 } from './drawing-layout.ts';
-
 export type {
   ParagraphBorderEdge,
   ParagraphBorderSide,
@@ -249,8 +249,8 @@ export interface StyleSpanRecord {
    */
   readonly tabLeaderAdvancePt?: number;
   /**
-   * Alignment of the stop a `\t` span advanced to, when it is not `left`. A distributed
-   * line stretches the text after its last tab only when that tab reached a left stop.
+   * Alignment of the stop a `\t` span advanced to, when it is not `left`. Justified and
+   * distributed lines do not stretch the text that such a stop places.
    *
    * @internal
    */
@@ -273,6 +273,8 @@ export interface StyleSpanRecord {
    * from the gap alone spread the float's whole width across every space on the line.
    */
   readonly wrapAdvanceBefore?: number;
+  /** Width of this span's end spaces that hang outside its character border at a wrap. @internal */
+  readonly borderEndTrimPt?: number;
   /**
    * The revision wrappers this text sits inside, outermost first, absent when untracked.
    *
@@ -332,7 +334,7 @@ export interface StyleSpanRecord {
  * The unit hit-testing and caret placement resolve against. Geometry comes from HERE, never from
  * the DOM, which is what lets an empty paragraph still get a caret.
  */
-export interface LineRecord {
+export interface LineRecord extends LineEffectRoom {
   /** An authored manual line break ends this line; optional display furniture can show ↵. */
   readonly manualBreakAfter?: true;
   /** An authored page or column break ends this line; optional furniture can label it. */
@@ -355,11 +357,11 @@ export interface LineRecord {
   /** Distance from the line box top to the text baseline. */
   readonly baseline: number;
   /**
-   * Space ABOVE the glyph band inside {@link box} (exact centering, atLeast growth).
+   * Space ABOVE the glyph band inside {@link box}: exact centering, atLeast growth, and the
+   * room of text effects above the glyphs ({@link LineEffectRoom}).
    *
-   * `auto` extras grow the box BELOW the glyphs — paint puts that depth in
-   * padding-bottom. {@link baseline} is measured from the line top and already includes
-   * this above-band when present.
+   * `auto` extras grow the box BELOW the glyphs — paint puts that depth in padding-bottom.
+   * {@link baseline} is measured from the line top and includes this above-band when present.
    *
    * Published by layout rather than recovered by paint: three paint sites each deriving it
    * separately is how they came to disagree about where a line's text sits.
@@ -370,8 +372,8 @@ export interface LineRecord {
    *
    * The complement of {@link leading}: exact centres the glyphs and atLeast grows the box
    * above them, while auto leaves the band at the top and grows the box beneath it.
-   * So the band a consumer needs is `box.height - trailingSpacing - leading`, and
-   * subtracting `leading` alone is right only under exact and atLeast.
+   * So the band a consumer needs is `box.height - leading - trailingSpacing - effectDepth`
+   * ({@link LineEffectRoom.effectDepth}); `leading` alone is right only under exact and atLeast.
    *
    * A line WITH spans carries its band in the span heights too. An empty paragraph carries
    * nothing, which is why the caret, paint's `padding-bottom` and the content-control
@@ -382,6 +384,17 @@ export interface LineRecord {
    * Absent on lines published before this was measured; treat as zero.
    */
   readonly trailingSpacing?: number;
+  /**
+   * The trailing blank, in points, that punctuation compression (`w:characterSpacingControl`)
+   * takes from the full-width mark that ends this line and hangs past its margin
+   * (`w:overflowPunct`), kept clear of the glyph's ink. That span's highlight (`w:highlight`),
+   * shading (`w:shd`), underline (`w:u`), strike (`w:strike`), and revision marks (`w:ins`,
+   * `w:del`) stop this far before its box end; its glyph, box, and caret edges do not move.
+   * Absent when no such mark hangs. Paint ignores it in a right-to-left paragraph (`w:bidi`).
+   *
+   * @internal
+   */
+  readonly hangingMarkBlank?: number;
   /**
    * @internal
    * The band that character highlight (`w:highlight`) and shading (`w:rPr/w:shd`) fill when the
@@ -704,6 +717,7 @@ export interface TableFragmentRecord {
   readonly fragmentIndex: number;
   /** Nesting depth: 0 for body-level tables, increasing for nested tables. */
   readonly nestingDepth: number;
+  /** @internal Frame indent of a header or footer float. */ readonly floatFrameIndentPt?: number;
   /**
    * Resolved column boundary x positions in table-local points, left edge through right edge.
    * Length is column count + 1.
@@ -738,7 +752,7 @@ export interface TableRowFragmentRecord {
   readonly changeSites?: readonly RevisionAttribution[];
   /** Authored row ordinal within the table; repeats share the original row's index. */
   readonly rowIndex: number;
-  /** True when the authored row resolves `w:tblHeader`, including its first occurrence. */
+  /** The row is in the header group (`w:tblHeader` or covered by its merge), at each occurrence. */
   readonly isHeaderRow: boolean;
   /** True for a `w:tblHeader` row repeated atop a continuation page; not an interaction stop. */
   readonly isHeaderRepeat: boolean;
@@ -926,11 +940,9 @@ export interface NoteStoryRecord {
 }
 
 /**
- * Footnote / endnote area on one page: separator + stacked note stories.
- *
- * `placement` records how the area was positioned. `fallbackReason` is set when the
- * bounded reflow loop exhausted and layout kept the reference with its note on a later
- * page (D12 named fallback).
+ * Footnote / endnote area on one page: separator + stacked note stories. `placement` records
+ * how the area was positioned. `fallbackReason` is set when the bounded reflow loop exhausted
+ * and layout kept the reference with its note on a later page (D12 named fallback).
  */
 export interface NoteAreaRecord {
   readonly kind: 'footnotes' | 'endnotes';
@@ -949,6 +961,8 @@ export interface NoteAreaRecord {
   };
   /** Authored furniture below a note that continues on the next page. */
   readonly continuationNotice?: NonNullable<NoteAreaRecord['separator']>;
+  /** The separators of later end-note runs on this page (sections that end here), in order. */
+  readonly laterSeparators?: readonly NonNullable<NoteAreaRecord['separator']>[];
   readonly notes: readonly NoteStoryRecord[];
   readonly fallbackReason?: string;
 }

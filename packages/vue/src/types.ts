@@ -4,6 +4,7 @@ import type {
   FontShapingOptions,
   ImageDecodePort,
   LockedControlNavigation,
+  MeasurementUnit,
   RevisionMarkupOptions,
   ReviewDisplayMode,
 } from '@docx-editor.dev/core/editor';
@@ -29,6 +30,7 @@ import type { DocxEditorMenuProps } from './editor/menu';
 import type { DocxEditorContextMenuProps } from './editor/contextmenu';
 import type { DocxEditorNavigationProps } from './editor/navigation';
 import type { DocxEditorOpenFailureProps } from './editor/DocxEditorOpenFailure';
+import type { DocxEditorFontNoticeProps } from './editor/DocxEditorFontNotice';
 
 export { EditorFontError } from '@docx-editor.dev/core/contracts/editor';
 export type {
@@ -74,6 +76,13 @@ export interface DocxEditorProps {
    * the `openFailureActions` slot.
    */
   openFailure?: boolean | DocxEditorOpenFailureProps;
+  /**
+   * The bar that names the font families the document renders in substitute faces, on by
+   * default with the packaged chrome. `false` removes it. An object is
+   * `DocxEditorFontNoticeProps`, passed straight through. For your own notice, use the
+   * `fontNotice` slot. Requires `chrome`; without it, compose `DocxEditorFontNotice` yourself.
+   */
+  fontNotice?: boolean | DocxEditorFontNoticeProps;
   rulers?: boolean;
   document?: DocumentSource;
   /** Live host mode. */
@@ -96,6 +105,16 @@ export interface DocxEditorProps {
    */
   fieldResults?: FieldResultsMode;
   /**
+   * Show DATE and TIME fields that have a `\@` date-time picture at this moment, in its local time.
+   * The saved document keeps the saved results. Print and PDF export from the File menu pass the
+   * date to the PDF handler as `ChromeExportView.fieldDate`. Absent (the default), fields show
+   * their saved results. Read once, when the editor is created: a later
+   * change to a different time is ignored, with a development warning. A new `Date` with the same
+   * time does nothing. Refused with a `TypeError` when it is not a valid `Date`, or with
+   * `fieldResults: 'editable'`.
+   */
+  fieldDate?: Date;
+  /**
    * Opt-in relaxation of content-control locks. With `allowFormattingInLockedContent: true`,
    * readers can format `contentLocked` and `sdtContentLocked` controls while their text stays
    * protected. Read once, when the editor is created: a later change in value is ignored,
@@ -116,6 +135,14 @@ export interface DocxEditorProps {
    * UI translations are supplied separately through i18n.
    */
   locale?: string;
+  /**
+   * The unit the chrome shows lengths in: the Paragraph, Page Setup, and header and footer
+   * distance fields, and the rulers. Omitted, it follows `locale`, else the `_lang` of `i18n`:
+   * inches for `en-US`, a bare `en`, or neither, and centimeters for most others (see
+   * `defaultMeasurementUnit`), so `i18n={de}` alone shows centimeters. Display only: the
+   * document and dialog field values stay in twips. Changes apply without a remount.
+   */
+  measurementUnit?: MeasurementUnit;
   author?: string;
   /** Construction-time capability modules. Later array changes need a remount. */
   modules?: readonly EditorModule[];

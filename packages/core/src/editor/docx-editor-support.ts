@@ -253,6 +253,9 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
         ? { supported: true, mutating: true }
         : { supported: false, reason: resolved.reason, code: resolved.code };
     }
+    case 'increaseFontSize':
+    case 'decreaseFontSize':
+      return { supported: true, mutating: true };
     case 'setAlignment':
       return { supported: true, mutating: true };
     case 'setParagraphDirection':
@@ -915,6 +918,8 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
             code: 'invalidArgs',
             reason: 'insertImage requires png/jpeg/gif bytes and finite dimensions',
           };
+    case 'replaceEmbeddedObject':
+      return { supported: true, mutating: true };
     case 'replaceImage':
       return command.data instanceof Uint8Array
         ? { supported: true, mutating: true }

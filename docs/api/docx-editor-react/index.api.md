@@ -7,6 +7,7 @@
 import { acceptedOffsetFromText } from '@docx-editor.dev/core/editor';
 import { AcceptedTextRange } from '@docx-editor.dev/core/contracts/editor';
 import { acceptedTextRanges } from '@docx-editor.dev/core/editor';
+import { ActiveNoteScope } from '@docx-editor.dev/core/contracts/editor';
 import { AnchorHighlightAnimation } from '@docx-editor.dev/core/contracts/editor';
 import { AnchorHighlightOptions } from '@docx-editor.dev/core/contracts/editor';
 import { BookmarkSortOrder } from '@docx-editor.dev/core/editor';
@@ -123,6 +124,7 @@ import { HTMLAttributes } from 'react';
 import { ImageDecodePort } from '@docx-editor.dev/core/editor';
 import { ImageWrapTarget } from '@docx-editor.dev/core/editor';
 import { IndentFormatting } from '@docx-editor.dev/core/contracts/editor';
+import { InputHTMLAttributes } from 'react';
 import { InvalidTextFormFieldSession } from '@docx-editor.dev/core/editor';
 import { isFontResolver } from '@docx-editor.dev/core/editor';
 import { loadFonts } from '@docx-editor.dev/core/editor';
@@ -133,6 +135,7 @@ import { LocaleStrings } from '@docx-editor.dev/i18n';
 import { LockedControlNavigation } from '@docx-editor.dev/core/editor';
 import { MarkedFontResolver } from '@docx-editor.dev/core/editor';
 import { MAX_RESOLVER_FAMILIES } from '@docx-editor.dev/core/editor';
+import { MeasurementUnit } from '@docx-editor.dev/core/editor';
 import { NavigateHighlightCommand } from '@docx-editor.dev/core/contracts/editor';
 import { NavigateToChangeOptions } from '@docx-editor.dev/core/editor';
 import { NavigationCommand } from '@docx-editor.dev/core/editor';
@@ -242,7 +245,6 @@ import { Translations } from '@docx-editor.dev/i18n';
 import { UnsupportedElement } from '@docx-editor.dev/core/editor';
 import { UnsupportedElementLayout } from '@docx-editor.dev/core/editor';
 import { UnsupportedElementRule } from '@docx-editor.dev/core/editor';
-import { ViewScope } from '@docx-editor.dev/core/contracts/editor';
 import { Watermark } from '@docx-editor.dev/core/contracts/editor';
 import { WatermarkState } from '@docx-editor.dev/core/contracts/editor';
 import { WORD_DEFAULT_FONT } from '@docx-editor.dev/core/editor';
@@ -253,6 +255,8 @@ export { acceptedOffsetFromText }
 export { AcceptedTextRange }
 
 export { acceptedTextRanges }
+
+export { ActiveNoteScope }
 
 export { AnchorHighlightAnimation }
 
@@ -1139,7 +1143,15 @@ export interface DocxEditorExportDialogProps {
 export function DocxEditorFontNotice(input: DocxEditorFontNoticeProps): react.JSX.Element | null;
 
 // @public
+export interface DocxEditorFontNoticeContext {
+    readonly dismiss: () => void;
+    readonly fonts: readonly string[];
+    readonly message: string;
+}
+
+// @public
 export interface DocxEditorFontNoticeProps {
+    children?: (context: DocxEditorFontNoticeContext) => DocxEditorChildren;
     className?: string;
     style?: CSSProperties;
     t?: TFunction;
@@ -1470,7 +1482,7 @@ export interface DocxEditorNavigationProps extends UseNavigationPaneOptions {
 }
 
 // @public
-export function DocxEditorNotePreview(input: DocxEditorNotePreviewProps): react.JSX.Element;
+export function DocxEditorNotePreview(props: DocxEditorNotePreviewProps): react.JSX.Element;
 
 // @public
 export interface DocxEditorNotePreviewProps {
@@ -1757,7 +1769,9 @@ export interface DocxEditorProps {
     contentLockPolicy?: ContentLockPolicy;
     contextMenu?: boolean | DocxEditorContextMenuProps;
     document?: DocumentSource;
+    fieldDate?: Date;
     fieldResults?: FieldResultsMode;
+    fontNotice?: boolean | DocxEditorFontNoticeProps;
     fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
     fontShaping?: FontShapingOptions;
     hyperlinkPopup?: boolean;
@@ -1766,6 +1780,7 @@ export interface DocxEditorProps {
     readonly loadingIndicator?: DocxEditorChildren;
     locale?: string;
     lockedControlNavigation?: LockedControlNavigation;
+    measurementUnit?: MeasurementUnit;
     menu?: boolean | DocxEditorMenuProps;
     mode?: EditorMode;
     modules?: readonly EditorModule[];
@@ -1779,6 +1794,7 @@ export interface DocxEditorProps {
     onTitleChange?: (title: string) => void;
     openFailure?: boolean | DocxEditorOpenFailureProps;
     popups?: DocxEditorPopups;
+    readonly renderFontNotice?: (context: DocxEditorFontNoticeContext) => DocxEditorChildren;
     readonly renderOpenFailureActions?: (context: DocxEditorOpenFailureContext) => DocxEditorChildren;
     readonly renderTitleBarLeft?: () => DocxEditorChildren;
     // (undocumented)
@@ -1878,12 +1894,14 @@ export interface DocxEditorRootProps {
     colorMode?: 'light' | 'dark' | 'system';
     contentLockPolicy?: ContentLockPolicy;
     document?: DocumentSource;
+    fieldDate?: Date;
     fieldResults?: FieldResultsMode;
     fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
     fontShaping?: FontShapingOptions;
     imageDecodePort?: ImageDecodePort;
     locale?: string;
     lockedControlNavigation?: LockedControlNavigation;
+    measurementUnit?: MeasurementUnit;
     mode?: 'edit' | 'view' | 'suggesting';
     modules?: readonly EditorModule[];
     onChange?: (change: DocumentChange) => void;
@@ -2651,6 +2669,19 @@ export { MAX_RESOLVER_FAMILIES }
 export type MaybeRefOrGetter<T> = T;
 
 // @public
+export function MeasurementInput(input: MeasurementInputProps): ReactElement;
+
+// @public
+export interface MeasurementInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'onChange'> {
+    readonly onEmpty?: () => void;
+    readonly onLengthChange: (twips: number) => void;
+    readonly twips: number | null;
+    readonly unit?: MeasurementUnit;
+}
+
+export { MeasurementUnit }
+
+// @public
 export interface MenuActionProps {
     // (undocumented)
     className?: string;
@@ -2808,7 +2839,7 @@ export function NavigationHeader(input: NavigationPartProps): ReactElement;
 export function NavigationHeadings(input: NavigationPartProps): ReactElement;
 
 // @public
-export function navigationPaneOverlays(viewportWidth: number, reservation: number): boolean;
+export function navigationPaneOverlays(viewportWidth: number, reservation: number, pageWidthAtFloor?: number): boolean;
 
 // @public
 export function navigationPaneReservation(paneWidth?: number): number;
@@ -4080,6 +4111,15 @@ export interface UseHyperlinkPopupResult {
 }
 
 // @public
+export function useMeasurementUnit(): UseMeasurementUnitReturn;
+
+// @public
+export interface UseMeasurementUnitReturn {
+    readonly locale: string | undefined;
+    readonly unit: MeasurementUnit;
+}
+
+// @public
 export function useNavigationPane(options?: UseNavigationPaneOptions): UseNavigationPaneResult;
 
 // @public
@@ -4120,9 +4160,7 @@ export function useNavigationShift(): number;
 export function useNotePropertiesState(): NotePropertiesState | null;
 
 // @public
-export function useNoteScopeState(): Extract<ViewScope, {
-    kind: 'note';
-}> | null;
+export function useNoteScopeState(): ActiveNoteScope | null;
 
 // @public
 export function useObjectControl<K extends ObjectSlotId>(slotId: K): UseObjectControlReturn<K>;

@@ -10,6 +10,12 @@ import {
   formatHebrew2,
   formatHindiNumbers,
 } from './numbering-format-scripts.ts';
+import {
+  formatAlphabetNumFmt,
+  SHORT_LIST_PERIOD,
+  wrapListValue,
+} from './numbering-format-alphabets.ts';
+import { formatEastAsianNumFmt } from './numbering-format-east-asian.ts';
 
 /** Soft ceiling on an expanded marker string (codepoints). */
 export const MAX_MARKER_TEXT_LENGTH = 64;
@@ -55,6 +61,38 @@ export function formatDecimal(value: number): string {
   return String(clampListValue(value));
 }
 
+/** The zero-padded decimal samples a `custom` format can name, and the digit count of each. */
+const ZERO_PADDED_SAMPLES: ReadonlyMap<string, number> = new Map([
+  ['01, 02, 03, ...', 2],
+  ['001, 002, 003, ...', 3],
+  ['0001, 0002, 0003, ...', 4],
+  ['00001, 00002, 00003, ...', 5],
+]);
+
+/**
+ * `custom` (§17.18.59): the number format that the `w:format` attribute names (§17.9.17).
+ *
+ * The standard names the XSLT `format` attribute syntax, and leaves the result
+ * implementation-defined when a `custom` format cannot be resolved. DOCX files hold a sample of
+ * the sequence instead, such as `0001, 0002, 0003, ...` for decimal zero-padded to four digits.
+ * The engine resolves these zero-padded decimal samples, spelled exactly:
+ *
+ * - `01, 02, 03, ...` to `00001, 00002, 00003, ...` pad the number to two to five digits. A
+ *   number with more digits shows all of them: `0001, ...` shows 10000 as `10000`.
+ * - An empty format shows no number.
+ * - A missing format, or any other format, shows the decimal number.
+ *
+ * The format is file text. It is only an exact-match key: no regex reads it, and no width,
+ * loop bound, or allocation comes from it.
+ */
+export function formatCustomNumFmt(format: string | undefined, value: number): string {
+  if (format === undefined) return formatDecimal(value);
+  if (format.length === 0) return '';
+  const digits = formatDecimal(value);
+  const width = ZERO_PADDED_SAMPLES.get(format);
+  return width === undefined ? digits : digits.padStart(width, '0');
+}
+
 /** `decimalZero` (§17.18.59): single digits zero-padded to two. */
 export function formatDecimalZero(value: number): string {
   const n = clampListValue(value);
@@ -62,13 +100,12 @@ export function formatDecimalZero(value: number): string {
 }
 
 /**
- * `upperRoman` (§17.18.59). Saturates at 3999, the largest value classical Roman numerals
- * express — beyond it there is nothing correct to emit, so it stops rather than inventing
- * notation.
+ * `upperRoman` (ECMA-376 Part 1, 17.18.59). Thousands repeat `M` (`MMMM` for 4000), values
+ * past 32767 start again from `I`, and zero is a space.
  */
 export function formatUpperRoman(value: number): string {
-  let n = clampListValue(value);
-  if (n > 3999) n = 3999;
+  let n = wrapListValue(clampListValue(value), SHORT_LIST_PERIOD);
+  if (n === 0) return ' ';
   let out = '';
   for (const { value: unit, glyph } of ROMAN_TABLE) {
     while (n >= unit) {
@@ -77,7 +114,7 @@ export function formatUpperRoman(value: number): string {
       if (out.length >= MAX_MARKER_TEXT_LENGTH) return out.slice(0, MAX_MARKER_TEXT_LENGTH);
     }
   }
-  return out || 'I';
+  return out;
 }
 
 /** `lowerRoman` (§17.18.59). */
@@ -86,18 +123,14 @@ export function formatLowerRoman(value: number): string {
 }
 
 /**
- * Excel-style letter sequence: 1→A … 26→Z, 27→AA.
- * Caps length so a hostile counter cannot grow without bound.
+ * `upperLetter` (ECMA-376 Part 1, 17.18.59): one letter, repeated once for each pass through
+ * the alphabet (`Z`, `AA`, `BB`). A letter repeats at most 30 times: values past 780 start
+ * again from `A`. Zero is a space.
  */
 export function formatUpperLetter(value: number): string {
-  let n = clampListValue(value);
-  let out = '';
-  while (n > 0 && out.length < 8) {
-    n -= 1;
-    out = String.fromCharCode(65 + (n % 26)) + out;
-    n = Math.floor(n / 26);
-  }
-  return out || 'A';
+  const n = wrapListValue(clampListValue(value), 26 * 30);
+  if (n === 0) return ' ';
+  return String.fromCharCode(65 + ((n - 1) % 26)).repeat(Math.floor((n - 1) / 26) + 1);
 }
 
 /** `lowerLetter` (§17.18.59): the {@link formatUpperLetter} sequence, lower-cased. */
@@ -238,56 +271,6 @@ export function formatOrdinalText(value: number): string {
   return capitalize(head + ordinalWord(words.slice(cut + 1)));
 }
 
-const CN_DIGITS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'] as const;
-const CN_LEGAL_DIGITS = ['零', '壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'] as const;
-const CN_SMALL_UNITS = ['', '十', '百', '千'] as const;
-const CN_LEGAL_SMALL_UNITS = ['', '拾', '佰', '仟'] as const;
-
-/**
- * Chinese counting numerals (`chineseCounting` / `chineseCountingThousand` / `chineseLegalSimplified`,
- * §17.18.59): 1 → 一, 10 → 十, 11 → 十一, 20 → 二十, 101 → 一百零一.
- */
-export function formatChineseCounting(value: number, legal = false): string {
-  const n = Math.trunc(value);
-  if (!Number.isFinite(n) || n < 0 || n >= 100_000) return formatDecimal(value);
-  const digits = legal ? CN_LEGAL_DIGITS : CN_DIGITS;
-  const units = legal ? CN_LEGAL_SMALL_UNITS : CN_SMALL_UNITS;
-  if (n === 0) return digits[0];
-
-  const under10000 = (num: number): string => {
-    let out = '';
-    let zeroPending = false;
-    const d = [
-      Math.floor(num / 1000) % 10,
-      Math.floor(num / 100) % 10,
-      Math.floor(num / 10) % 10,
-      num % 10,
-    ];
-    for (let i = 0; i < 4; i++) {
-      const digit = d[i]!;
-      if (digit === 0) {
-        if (out.length > 0) zeroPending = true;
-      } else {
-        if (zeroPending) {
-          out += digits[0];
-          zeroPending = false;
-        }
-        // 10..19 omit leading "一" in standard Chinese counting (十, 十一, ..., 十九)
-        const omitOne = !legal && i === 2 && digit === 1 && out.length === 0;
-        out += (omitOne ? '' : digits[digit]!) + units[3 - i]!;
-      }
-    }
-    return out;
-  };
-
-  if (n < 10_000) return under10000(n);
-  const wan = Math.floor(n / 10_000);
-  const rem = n % 10_000;
-  const wanUnit = legal ? '萬' : '万';
-  if (rem === 0) return `${under10000(wan)}${wanUnit}`;
-  return `${under10000(wan)}${wanUnit}${rem < 1000 ? digits[0] : ''}${under10000(rem)}`;
-}
-
 /**
  * Format one counter for a `w:numFmt` value (ST_NumberFormat, §17.18.59).
  *
@@ -295,13 +278,19 @@ export function formatChineseCounting(value: number, legal = false): string {
  * literal text, and formatting it as decimal invents a number the document never had.
  * `bullet` is not formatted here — callers use the literal `lvlText`.
  *
- * The remaining enumerants (`japaneseCounting`, `thaiNumbers`, `ganada`, …) are
- * per-script numeral sequences we do not carry glyph tables for. They fall back to decimal
- * deliberately: the ORDINAL is still the authored one, only the script differs, which reads
- * as a number in the wrong alphabet rather than as a missing or wrong marker.
+ * Chinese, Japanese, Korean, and enclosed-digit formats come from
+ * `numbering-format-east-asian.ts`; Thai, Devanagari, Cyrillic, and Vietnamese formats come
+ * from `numbering-format-alphabets.ts`. `bahtText` and `dollarText` list text is the decimal
+ * number, so they use decimal, as do unknown values. `custom` reads `format`, the element's
+ * `w:format` attribute (see {@link formatCustomNumFmt}).
+ *
+ * @param format - The `w:format` attribute of the same `w:numFmt` (CT_NumFmt, §17.9.17). Only
+ *   `custom` reads it.
  */
-export function formatNumFmt(numFmt: string, value: number): string {
+export function formatNumFmt(numFmt: string, value: number, format?: string): string {
   switch (numFmt) {
+    case 'custom':
+      return formatCustomNumFmt(format, value);
     case 'decimal':
       return formatDecimal(value);
     case 'decimalZero':
@@ -337,29 +326,40 @@ export function formatNumFmt(numFmt: string, value: number): string {
       return formatArabicAbjad(clampListValue(value));
     case 'hindiNumbers':
       return formatHindiNumbers(formatDecimal(value));
-    case 'chineseCounting':
-    case 'chineseCountingThousand':
-      return formatChineseCounting(clampListValue(value), false);
-    case 'chineseLegalSimplified':
-      return formatChineseCounting(clampListValue(value), true);
     case 'none':
     case 'bullet':
       return '';
     default:
-      return formatDecimal(value);
+      return (
+        formatEastAsianNumFmt(numFmt, clampListValue(value)) ??
+        formatAlphabetNumFmt(numFmt, clampListValue(value)) ??
+        formatDecimal(value)
+      );
   }
+}
+
+/**
+ * One level's number format: the `w:numFmt` value and, for `custom`, its `w:format` attribute
+ * (CT_NumFmt, §17.9.17). A list level (`NumberingLevel`) has both members.
+ */
+export interface LevelNumberFormat {
+  /** The `w:numFmt/@w:val` value (ST_NumberFormat, §17.18.59). */
+  readonly numFmt: string;
+  /** The `w:numFmt/@w:format` attribute. Only `custom` reads it. */
+  readonly format?: string;
 }
 
 /**
  * Expand `w:lvlText` placeholders `%1`…`%9` using per-level counters and formats.
  *
- * `formats[i]` / `counters[i]` correspond to ilvl `i`. Missing slots use decimal / 1.
+ * `formats[i]` / `counters[i]` correspond to ilvl `i`. A format is a `w:numFmt` value, or a
+ * {@link LevelNumberFormat} when the level can be `custom`. Missing slots use decimal / 1.
  * Literal percent signs that are not `%1`…`%9` are kept. Output is hard-capped.
  */
 export function expandLvlText(
   lvlText: string,
   counters: readonly number[],
-  formats: readonly string[]
+  formats: readonly (string | LevelNumberFormat)[]
 ): string {
   const source =
     lvlText.length > MAX_LVL_TEXT_LENGTH ? lvlText.slice(0, MAX_LVL_TEXT_LENGTH) : lvlText;
@@ -371,9 +371,13 @@ export function expandLvlText(
       const digit = source[index + 1]!;
       if (digit >= '1' && digit <= '9') {
         const level = Number(digit) - 1;
-        const fmt = formats[level] ?? 'decimal';
+        const entry = formats[level] ?? 'decimal';
+        const fmt = typeof entry === 'string' ? entry : entry.numFmt;
         const value = counters[level] ?? 1;
-        const piece = fmt === 'bullet' ? '' : formatNumFmt(fmt, value);
+        const piece =
+          fmt === 'bullet'
+            ? ''
+            : formatNumFmt(fmt, value, typeof entry === 'string' ? undefined : entry.format);
         for (const glyph of piece) {
           if (out.length >= MAX_MARKER_TEXT_LENGTH) break;
           out += glyph;

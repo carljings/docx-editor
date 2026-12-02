@@ -53,6 +53,11 @@ export interface TreeApplyResult {
   readonly opCount: number;
   /** Present when the edit was refused, so a host can report WHY rather than a silent no-op. */
   readonly reason?: TreeBindingRejection | StoryTargetRejection | string;
+  /**
+   * A finer reason that some refusals carry beside `reason`, such as the
+   * `EquationExpressionRejection` of a `setMathEquation` expression.
+   */
+  readonly detail?: string;
 }
 
 /** Optional collaboration attribution and history grouping for a direct tree-op transaction. */
@@ -560,6 +565,13 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
 
   /** Insert a chart, or edit the chart part behind a chart drawing, as one package undo unit. */
   charts(): import('../store/store/tree-package-charts.ts').ChartLanes;
+
+  /**
+   * Replace an embedded object or, tracked, a picture, as one package undo unit. Use the editor's
+   * `replaceEmbeddedObject` and `replaceImage` commands instead.
+   * @internal
+   */
+  embeddedObjects(): import('../store/store/tree-package-embedded-objects.ts').EmbeddedObjectLanes;
 
   /** Land a clipboard fragment (resource merge + blocks) as one package undo unit. */
   applyFragmentPaste(

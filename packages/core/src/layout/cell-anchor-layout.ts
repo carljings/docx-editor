@@ -113,6 +113,27 @@ export function anchoredOutOfCell(
   );
 }
 
+/**
+ * The cell facts a break-time position of `projection` reads, as publication reads them: the
+ * cell box, and whether it is a real table cell that lays the object out and so keeps a
+ * wrapping object inside it (`float-placement.ts`).
+ */
+export function breakTimeCellPlacement(
+  projection: DrawingProjection,
+  options: {
+    readonly anchorCellBox?: LayoutBox | null;
+    readonly cellAnchorScope?: CellAnchorScope;
+  }
+): { readonly cellBox: LayoutBox | null; readonly inTableCell: boolean } {
+  return {
+    cellBox: options.anchorCellBox ?? null,
+    inTableCell:
+      options.anchorCellBox != null &&
+      (options.cellAnchorScope ?? LEGACY_CELL_ANCHOR_SCOPE).inTableCell &&
+      !anchoredOutOfCell(projection, options),
+  };
+}
+
 /** The anchor frame a cell-flow paragraph breaks against, and the scope that reads it. */
 export function cellAnchorFlow(
   width: number,
@@ -127,8 +148,8 @@ export function cellAnchorFlow(
 
 /**
  * Whether a vertical alignment in a table cell resolves to the top of its frame. The reference
- * rendering places an object centered or bottom-aligned on the page, margin or paragraph at the
- * top of that frame, as if top-aligned: the cell's height is not known when the object is
+ * rendering places an object centered or bottom-aligned on the page, margin, paragraph, or line at
+ * the top of that frame, as if top-aligned: the cell's height is not known when the object is
  * placed (ECMA-376 Part 1 §20.4.2.11 positionV, §20.4.3.2 ST_AlignV).
  */
 export function alignsToCellFrameTop(
@@ -140,6 +161,7 @@ export function alignsToCellFrameTop(
     frame === 'page' ||
     frame === 'margin' ||
     frame === 'paragraph' ||
+    frame === 'line' ||
     frame === 'topMargin' ||
     frame === 'bottomMargin'
   );

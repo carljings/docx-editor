@@ -53,7 +53,10 @@ export function vectorShapeLayoutToken(
       component.shadowOnly ? 'shadow-only' : '',
       component.strokeDash ? component.strokeDash.join(' ') : '',
       component.belowPicture ? 'below-picture' : '',
+      String(component.picturesBelow ?? ''),
       String(component.strokeOutsetEmu ?? ''),
+      // The group member a fitted text box resizes (`fitGroupTextboxes`).
+      String(component.groupMemberIndex ?? ''),
       String(component.subpathsEmu.length)
     );
     const subpaths = component.subpathsEmu;

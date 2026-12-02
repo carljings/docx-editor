@@ -20,6 +20,7 @@ import {
 } from './surface-drawing-clipboard.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { selectionReplacementInsertOps } from './replacement-ops.ts';
+import { FIELD_CODE_PASTE_NOTICE, fieldCodePasteRefusal } from './hidden-mark-joins.ts';
 import type { DrawingPasteTarget } from './drawing-paste-target.ts';
 // Copy, cut and paste for the paginated surface (paginated-surface seam).
 //
@@ -40,7 +41,7 @@ import type { DrawingPasteTarget } from './drawing-paste-target.ts';
 // The VIEW, not the concrete binding session: `paginated-surface.ts` is the only file in
 // this lane allowed to name that one (`store/__tests__/prosemirror-isolation.test.ts`).
 import type { TreeApplyResult, TreeDocxSessionView } from '@docx-editor.dev/core/binding';
-import type { StoryScope, TreeDocOp } from '@docx-editor.dev/core/store';
+import type { HistoryGroup, StoryScope, TreeDocOp } from '@docx-editor.dev/core/store';
 import {
   cellSelectionText,
   paragraphsInCells,
@@ -143,6 +144,11 @@ export interface SurfaceClipboardDeps {
   trackedOps?(ops: readonly TreeDocOp[], date?: string): TreeDocOp[];
   /** Tell the host a tracked change landed, as every other tracked lane does. */
   trackedChangeLanded?(): void;
+  /**
+   * The history group of the commit in flight. The package lanes (fragment and chart paste)
+   * write past `applyOps`, so they stamp it on their own transaction; read inside `commit`.
+   */
+  historyGroup(): HistoryGroup | undefined;
   commit(
     run: () => TreeApplyResult | boolean,
     selectionAfter?: () => SemanticSelection | null
@@ -169,10 +175,11 @@ export interface SurfaceClipboardDeps {
   /** Leave the text box a paste entered, and select its drawing again. */
   leaveTextBoxForPaste?(drawingNodeId: string, paragraphId: string): void;
   /**
-   * Put a collapsed caret at the point a paste beside a selected drawing goes. Returns a
-   * function that selects that drawing again, for a paste that then lands nothing.
+   * Put a collapsed caret at the point a paste beside a selected drawing goes, or select the
+   * `length` positions from it that a paste replaces. Returns a function that selects that
+   * drawing again, for a paste that then lands nothing.
    */
-  placeCaretForPaste?(paragraphId: string, offset: number): (() => void) | null;
+  placeCaretForPaste?(paragraphId: string, offset: number, length?: number): (() => void) | null;
 }
 
 export interface SurfaceClipboardOps {
@@ -197,6 +204,8 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
    * downgrade a LATER ordinary Cmd+V.
    */
   let forcePlainPasteArmedAt: number | null = null;
+  /** Set when a rich paste refused at field codes, so the plain fallback can say so. */
+  let pasteKeptOnlyText = false;
 
   const refuse = (reason: string): void =>
     deps.commit(
@@ -223,6 +232,12 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
       const { from } = deps.orderedRange();
       if (from.paragraphId === target.paragraphId && from.offset === target.offset) return null;
       return deps.placeCaretForPaste?.(target.paragraphId, target.offset) ?? null;
+    }
+    // The inline drawing as a one-position text range, which the paste replaces. A plain
+    // payload that holds nothing insertable lands nothing, so the drawing stays.
+    if (target.kind === 'replace') {
+      if (!html && !drawingCopy && insertableText(text) === '') return null;
+      return deps.placeCaretForPaste?.(target.paragraphId, target.offset, 1) ?? null;
     }
     if (target.kind === 'refused') {
       refuse(target.reason);
@@ -477,7 +492,10 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
         // through `applyFragmentPaste`, past `applyOps`, so without this a disconnected
         // replica landed a rich paste locally and never replicated it. The selection-
         // clearing plan is the op-shaped half of the write, so it is what the gate sees.
-        const collaborationRefusal = deps.collaborationGate(priorOps, { kind: 'body' });
+        const fieldCode = fieldCodePasteRefusal((id) => partOfNodeId(session, id), target);
+        pasteKeptOnlyText ||= fieldCode !== null;
+        const collaborationRefusal =
+          deps.collaborationGate(priorOps, { kind: 'body' }) ?? fieldCode;
         if (collaborationRefusal) {
           return {
             committed: false,
@@ -487,6 +505,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
           } as TreeApplyResult;
         }
         const actorId = deps.actorId();
+        const historyGroup = deps.historyGroup();
         const result = session.applyFragmentPaste(
           { kind: 'body' },
           {
@@ -497,6 +516,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
             priorOps: priorOps as unknown as TreeDocOp[],
             ...(actorId !== undefined ? { actorId } : {}),
             ...(suggestion ? { revision: suggestion } : {}),
+            ...(historyGroup !== undefined ? { historyGroup } : {}),
           }
         );
         landed = result.ok;
@@ -603,6 +623,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
   ): boolean {
     // Read again: a paste into a text box takes the text box's plain lane.
     const richStory = (deps.richPasteAllowed?.() ?? true) && deps.storyScope().kind === 'body';
+    pasteKeptOnlyText = false;
     const lane = routePaste(
       {
         richLaneOpen:
@@ -631,6 +652,9 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
       );
       return false;
     }
+    // A rich paste that would split field codes landed as plain text: an informational
+    // rejection tells the host that the formatting and paragraphs were dropped.
+    if (pasteKeptOnlyText && lane !== 'none') refuse(FIELD_CODE_PASTE_NOTICE);
     return lane !== 'none';
   }
 

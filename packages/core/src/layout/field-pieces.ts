@@ -1,3 +1,4 @@
+import type { AdvanceFieldSpec } from './advance-field.ts';
 import type { UnsupportedContentRecord } from './unsupported-content.ts';
 // The unit layout measures: one run of text with everything paint will need to draw it.
 //
@@ -24,8 +25,10 @@ import {
 import type { ButtonFieldSpec } from './field-button.ts';
 import type { DocPropertyField } from './field-doc-property.ts';
 import type { FormFieldKind } from './field-form.ts';
-import type { AllowlistedPageField } from './field-instruction.ts';
+import type { AllowlistedPageField, AllowlistedPageFieldMatch } from './field-instruction.ts';
 import type { PageFieldNumberFormat, PageFieldSwitches } from './field-page-switches.ts';
+import type { PageFieldMarker } from './field-page-furniture.ts';
+import type { DeferredPageSegment } from './field-nested-page.ts';
 import type { AutonumFieldSpec } from './field-autonum.ts';
 import type { ListNumFieldSpec } from './field-listnum.ts';
 import type { HyperlinkFieldSpec } from './field-link.ts';
@@ -46,7 +49,7 @@ import type { EquationLayoutInput } from './equation-layout.ts';
 import { isFieldResultText } from './field-result-text.ts';
 
 /**
- * A `w:ptab` — the ABSOLUTE-position tab (ECMA-376 §17.3.3.16), which is what a table of
+ * A `w:ptab` — the ABSOLUTE-position tab (ECMA-376 §17.3.3.23), which is what a table of
  * contents line is actually made of.
  *
  * Not a `w:tab`: it carries its own destination and leader instead of advancing to the next
@@ -114,6 +117,21 @@ export interface FieldAtomMarker {
     readonly picture?: string;
     /** The field's `\*` number format, applied when finalize substitutes the value. */
     readonly numberFormat?: PageFieldNumberFormat;
+    /**
+     * A formula field's compiled expression, which finalize evaluates per page.
+     * @internal
+     */
+    readonly formula?: PageFieldMarker['formula'];
+    /**
+     * A formula field's saved result, painted where the formula has no value.
+     * @internal
+     */
+    readonly savedResult?: string;
+    /**
+     * Another field's saved text around the markers of the page fields nested in it.
+     * @internal
+     */
+    readonly segments?: PageFieldMarker['segments'];
   };
   /**
    * A BODY `PAGEREF` atom whose value is the page number its bookmark target lands on.
@@ -221,6 +239,11 @@ export interface FieldAwarePiece {
   readonly changeSites?: readonly RevisionAttribution[];
   /** Present when this piece is a field's displayed result; literal or projected. */
   readonly fieldAtom?: FieldAtomMarker;
+  /**
+   * This zero-width piece marks an ADVANCE field (ECMA-376 Part 1, 17.16.5.2). Line layout
+   * moves the text after it on its line; see `advance-field-flow.ts`.
+   */
+  readonly advance?: AdvanceFieldSpec;
   /**
    * The `w:rFonts` slot this piece's text resolves its face through; absent means the base
    * (ascii/hAnsi) slots. Set by {@link applyEastAsiaFontSlots}, and carried through to the
@@ -332,6 +355,7 @@ export function projectedPieceFields(extras: PieceEmitExtras | undefined) {
     ...(extras?.equationLayout ? { equationLayout: extras.equationLayout } : {}),
     ...(extras?.unsupported ? { unsupported: extras.unsupported } : {}),
     ...(extras?.fieldAtom ? { fieldAtom: extras.fieldAtom } : {}),
+    ...(extras?.advance ? { advance: extras.advance } : {}),
   };
 }
 
@@ -444,6 +468,8 @@ export interface PieceEmitExtras {
   readonly directivesOverride?: { readonly bidiDirectives?: readonly BidiDirective[] };
   /** Marks this piece as a field's displayed result, for the shading Word draws under one. */
   readonly fieldAtom?: FieldAtomMarker;
+  /** Marks the zero-width piece of an ADVANCE field; see {@link FieldAwarePiece.advance}. */
+  readonly advance?: AdvanceFieldSpec;
 }
 
 /**
@@ -459,17 +485,23 @@ export interface PieceEmitExtras {
 export interface PendingFieldProjection {
   /** Set from the instruction: ASK and SET display no result. */
   hidesResult?: boolean;
+  /** Set from the instruction: a modeled ADVANCE field (see `advance-field.ts`). */
+  advanceSpec?: AdvanceFieldSpec | null;
   hasNestedField?: boolean;
   characterStyleSpec?: import('./field-character-style.ts').CharacterStyleField | null;
   /** Allowlisted kind when live-projecting; null paints inert cached text at the atom. */
   kind: AllowlistedPageField | null;
+  /** Body page fields nested in this field's saved result, which document finalize fills. */
+  nestedPageSegments?: DeferredPageSegment[];
   /**
    * The `\#` picture and `\*` number format of {@link kind}; empty when the field states none.
    *
    * Captured beside the kind, and for the same reason the specs below are: the machine's
-   * instruction buffer is reset before the flush runs.
+   * instruction buffer is reset before the flush runs. For an `=` formula it also says whether
+   * the operand follows the section's page-number format.
    */
-  pageSwitches: PageFieldSwitches;
+  pageSwitches: PageFieldSwitches &
+    Pick<AllowlistedPageFieldMatch, 'formulaOperandFollowsSection' | 'formula'>;
   /**
    * Parsed SYMBOL instruction, or null when the field is not one.
    *
@@ -513,6 +545,18 @@ export interface PendingFieldProjection {
    * empty cache.
    */
   docPropertySpec: DocPropertyField | null;
+  /**
+   * Recognized DATE or TIME instruction with a `\@` picture, or absent/null. When the layout
+   * call has a field date, the field shows it through the picture, over a non-empty cache.
+   */
+  dateSpec?: import('./field-date.ts').DateFieldSpec | null;
+  /**
+   * The cascaded properties of the first live run with level-1 instruction text. A DATE or
+   * TIME picture shows day and month names in that run's language (ECMA-376 Part 1, 17.16.4.1).
+   */
+  instructionProps?: readonly OoxmlProperty[];
+  /** The same for the first `w:delInstrText` run; used only when no live instruction exists. */
+  deletedInstructionProps?: readonly OoxmlProperty[];
   /**
    * Recognized REF cross-reference instruction, or null when the field is not one.
    *
@@ -585,6 +629,13 @@ export interface PendingFieldProjection {
   buffered: FieldAwarePiece[];
   /** Demotion-only running offset mirror while buffering ordinary pieces. */
   bufferOffset: number;
+  /** The instruction is FORMTEXT; see `CapturedInstructionSpecs.formText`. */
+  formText?: boolean;
+  /**
+   * FORMTEXT only: the model offset where the U+2002 run that opens the shown result ends so
+   * far, or -1 after other result content. See `fixed-width-spaces.ts`.
+   */
+  placeholderEnd?: number;
   /**
    * The revision wrappers this field's displayed text sits inside, captured while the walk was
    * still INSIDE them.

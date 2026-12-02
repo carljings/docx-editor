@@ -157,6 +157,7 @@ export function authoredFootnotePropertiesFromSectPr(sectPr: OoxmlNode | null | 
 
 // @public
 export interface AuthoredNoteProperties {
+    readonly format?: string;
     // (undocumented)
     readonly numFmt?: string;
     // (undocumented)
@@ -1129,10 +1130,10 @@ export const DEFAULT_LIMITS: ResourceLimits;
 // @public
 export const DEFAULT_MAX_EDITABLE_STORY_PARTS = 64;
 
-// @public (undocumented)
+// @public
 export const DEFAULT_OMML_LIMITS: Readonly<{
     maxDepth: 24;
-    maxNodes: 256;
+    maxNodes: 2048;
     maxTextLength: 512;
 }>;
 
@@ -1178,6 +1179,8 @@ export function deletePackageComments(packageStore: TreePackageStore, comments: 
 
 // @public (undocumented)
 export type DeleteTextOp = {
+    readonly continuesAfter?: boolean;
+    readonly continuesBefore?: boolean;
     readonly end: number;
     readonly op: 'deleteText';
     readonly paragraphId: string;
@@ -1534,7 +1537,7 @@ export interface DrawingTextDefaults {
 
 // @public
 export type DrawingTreeDocOp = Extract<TreeDocOp, {
-    readonly op: 'moveInlineDrawing' | 'insertDrawing' | 'replaceDrawingResource' | 'deleteDrawing' | 'resizeDrawing' | 'cropDrawing' | 'positionDrawing' | 'setDrawingWrap' | 'setDrawingMetadata' | 'setDrawingLocks' | 'transformDrawing' | 'setShapeFormat';
+    readonly op: 'moveInlineDrawing' | 'insertDrawing' | 'insertEmbeddedObject' | 'replaceDrawingResource' | 'deleteDrawing' | 'resizeDrawing' | 'cropDrawing' | 'positionDrawing' | 'setDrawingWrap' | 'setDrawingMetadata' | 'setDrawingLocks' | 'transformDrawing' | 'setShapeFormat';
 }>;
 
 // @public
@@ -1604,13 +1607,9 @@ export function ensureNumberingLevel(pkg: OoxmlPackage, numId: string, level: nu
 
 // @public
 export interface EquationBoxEdges {
-    // (undocumented)
     readonly bottom: boolean;
-    // (undocumented)
     readonly left: boolean;
-    // (undocumented)
     readonly right: boolean;
-    // (undocumented)
     readonly top: boolean;
 }
 
@@ -1624,11 +1623,12 @@ export interface EquationBoxStrikes {
 
 // @public
 export interface EquationControlSource {
+    readonly controlColor?: string;
     readonly controlFontSizePt?: number;
     readonly controlProperties?: true;
 }
 
-// @public (undocumented)
+// @public
 export type EquationExpression = {
     readonly items: readonly EquationExpression[];
     readonly kind: 'row';
@@ -1636,12 +1636,15 @@ export type EquationExpression = {
     readonly fontSizePt?: number;
     readonly format?: {
         readonly bold?: boolean;
+        readonly color?: string;
         readonly fontFamily?: string;
         readonly fontSizePt?: number;
+        readonly highlight?: string;
         readonly italic?: boolean;
         readonly literal?: boolean;
         readonly mathStyle?: 'p' | 'b' | 'i' | 'bi';
         readonly normalText?: boolean;
+        readonly shading?: EquationRunShading;
     };
     readonly kind: 'text';
     readonly value: string;
@@ -1664,11 +1667,14 @@ export type EquationExpression = {
     readonly superscript?: EquationExpression;
 } & EquationControlSource) | ({
     readonly body: EquationExpression;
+    readonly grow?: true;
     readonly kind: 'nary';
     readonly limitLocation?: 'undOvr' | 'subSup';
     readonly lowerLimit?: EquationExpression;
+    readonly lowerLimitHidden?: true;
     readonly operator: string;
     readonly upperLimit?: EquationExpression;
+    readonly upperLimitHidden?: true;
 } & EquationControlSource) | ({
     readonly closing: string;
     readonly grow: boolean;
@@ -1677,6 +1683,15 @@ export type EquationExpression = {
     readonly opening: string;
     readonly separator: string;
     readonly shape: 'centered' | 'match';
+} & EquationControlSource) | ({
+    readonly baseJustification: 'top' | 'center' | 'bottom';
+    readonly columnGap: EquationMatrixSpacing;
+    readonly columns: readonly EquationMatrixColumnGroup[];
+    readonly hidePlaceholders: boolean;
+    readonly kind: 'matrix';
+    readonly minColumnWidth: number;
+    readonly rowSpacing: EquationMatrixSpacing;
+    readonly rows: readonly (readonly EquationExpression[])[];
 } & EquationControlSource) | ({
     readonly body: EquationExpression;
     readonly hidden: EquationBoxEdges;
@@ -1688,7 +1703,49 @@ export type EquationExpression = {
 };
 
 // @public
+export type EquationExpressionOmmlResult = {
+    readonly equation: OoxmlGenericElementNode;
+    readonly expression: EquationExpression;
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: EquationExpressionRejection;
+};
+
+// @public
+export type EquationExpressionRejection = 'invalid-expression' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit' | 'ragged-matrix' | 'matrix-size' | 'run-format' | 'unwritable';
+
+// @internal
+export function equationExpressionReplacementOmml(expression: unknown, nextId: NextNodeId, replacing: OoxmlNode | null, limits?: OmmlLimits): EquationExpressionOmmlResult;
+
+// @public
 export function equationExpressionToLinearMath(expression: EquationExpression): string;
+
+// @internal
+export function equationLinearMathLimit(expression: EquationExpression): 'depth-limit' | 'node-limit' | 'text-limit' | null;
+
+// @public
+export interface EquationMatrixColumnGroup {
+    readonly count: number;
+    readonly justification: 'left' | 'center' | 'right';
+}
+
+// @internal
+export function equationMatrixColumnJustification(columns: readonly EquationMatrixColumnGroup[], index: number): 'left' | 'center' | 'right';
+
+// @public
+export interface EquationMatrixSpacing {
+    readonly rule: 0 | 1 | 2 | 3 | 4;
+    readonly value: number;
+}
+
+// @public
+export interface EquationRunShading {
+    readonly color?: string;
+    readonly fill?: string;
+    readonly pattern: string;
+    readonly themeColor?: string;
+}
 
 // @public
 export function equationsOfAtom(node: OoxmlNode): readonly OoxmlGenericElementNode[];
@@ -1945,6 +2002,8 @@ export interface FragmentPasteEnd {
 export interface FragmentPasteInput {
     readonly actorId?: string;
     readonly fragmentBytes: Uint8Array;
+    // @internal
+    readonly historyGroup?: HistoryGroup;
     // (undocumented)
     readonly lastMarkCovered: boolean;
     // (undocumented)
@@ -1981,12 +2040,14 @@ export function glossaryPartOf(pkg: OoxmlPackage): OoxmlPart | null;
 
 // @internal
 export interface GroupTextboxProjection {
+    readonly fitsText?: true;
     readonly frameEmu: Readonly<{
         cx: number;
         cy: number;
         x: number;
         y: number;
     }>;
+    readonly memberIndex?: number;
     readonly memberNodeId: string;
     readonly rotationDegrees: number;
     readonly story: TextboxStoryProjection;
@@ -2445,6 +2506,17 @@ export function insertCustomNodeWrite(store: TreeDocumentStore, write: InsertCus
 dataOwnerPartName?: string): CustomNodeWriteResult;
 
 // @public
+export interface InsertEmbeddedObjectOp {
+    readonly afterNodeId?: string;
+    readonly object: OoxmlGenericElementNode;
+    readonly offset: number;
+    readonly op: 'insertEmbeddedObject';
+    readonly paragraphId: string;
+    readonly revision: RevisionAttributionInput;
+    readonly runProperties?: OoxmlRunPropertiesNode;
+}
+
+// @public
 export interface InsertEquationOp {
     readonly length: number;
     readonly nodes: readonly OoxmlNode[];
@@ -2496,6 +2568,7 @@ export interface InsertTableOp {
     readonly revision?: RevisionAttributionInput;
     // (undocumented)
     readonly rows: number;
+    readonly splitAt?: number;
 }
 
 // @public (undocumented)
@@ -2771,8 +2844,11 @@ export type LinearMathParseResult = {
     readonly reason: LinearMathRejection;
 };
 
-// @public (undocumented)
-export type LinearMathRejection = 'empty' | 'invalid-syntax' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit';
+// @public
+export type LinearMathRejection = 'empty' | 'invalid-syntax' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit' | 'ragged-matrix' | 'matrix-size';
+
+// @internal
+export function linearMathReplacementOmml(input: string, nextId: NextNodeId, replacing: OoxmlNode | null, limits?: OmmlLimits): LinearMathOmmlResult;
 
 // @public
 export function linearMathToOmml(input: string, nextId: NextNodeId, limits?: OmmlLimits): LinearMathOmmlResult;
@@ -2900,7 +2976,7 @@ export function mergedFontProperty(authored: readonly OoxmlProperty[], incoming:
 export function mergedMultiSettingProperty(authored: readonly OoxmlProperty[], incoming: OoxmlProperty): OoxmlProperty;
 
 // @public
-export function mergedParagraphMarkProperties(part: OoxmlPart, paragraphId: string, incoming: OoxmlProperty | readonly OoxmlProperty[]): OoxmlProperty[];
+export function mergedParagraphMarkProperties(part: OoxmlPart, paragraphId: string, incoming: RunPropertyIncoming): OoxmlProperty[];
 
 // @public
 export function mergedProperties(existing: readonly OoxmlProperty[], incoming: OoxmlProperty | readonly OoxmlProperty[]): OoxmlProperty[];
@@ -4460,6 +4536,7 @@ export function resolveContentTypeOf(pkg: OoxmlPackage, partName: string): strin
 
 // @public
 export interface ResolvedEndnoteProperties {
+    readonly format?: string;
     // (undocumented)
     readonly numFmt: string;
     // (undocumented)
@@ -4472,6 +4549,7 @@ export interface ResolvedEndnoteProperties {
 
 // @public
 export interface ResolvedFootnoteProperties {
+    readonly format?: string;
     // (undocumented)
     readonly numFmt: string;
     // (undocumented)
@@ -4797,7 +4875,22 @@ export interface RunPropertyEdit {
 }
 
 // @public
-export function runPropertyEdits(part: OoxmlPart, paragraphId: string, start: number, end: number, incoming: OoxmlProperty | readonly OoxmlProperty[], displayMode?: FormattingDisplayMode, authorFilter?: FormattingRevisionAuthorFilter): readonly RunPropertyEdit[];
+export function runPropertyEdits(part: OoxmlPart, paragraphId: string, start: number, end: number, incoming: RunPropertyIncoming, displayMode?: FormattingDisplayMode, authorFilter?: FormattingRevisionAuthorFilter): readonly RunPropertyEdit[];
+
+// @public
+export type RunPropertyIncoming = OoxmlProperty | readonly OoxmlProperty[] | RunPropertyResolver;
+
+// @public
+export type RunPropertyResolver = (target: RunPropertyTarget) => readonly OoxmlProperty[];
+
+// @public
+export interface RunPropertyTarget {
+    readonly authored: readonly OoxmlProperty[];
+    readonly container: OoxmlNode | undefined;
+    readonly mark: boolean;
+    readonly paragraph: OoxmlNode;
+    readonly part: OoxmlPart;
+}
 
 // @public
 export function runsCovering(part: OoxmlPart, paragraphId: string, start: number, end: number, displayMode?: FormattingDisplayMode, authorFilter?: FormattingRevisionAuthorFilter): readonly OoxmlNode[];
@@ -4818,6 +4911,9 @@ export const RUNTIME_PORT_IDS: {
     readonly shaping: "dev.docx-editor.core.port.shaping";
     readonly transport: "dev.docx-editor.core.port.transport";
 };
+
+// @internal
+export function sameEquationExpression(input: EquationExpression, written: EquationExpression): boolean;
 
 // @public
 export function sanitizeHref(raw: string): HrefProjection;
@@ -4971,6 +5067,19 @@ export interface SetLegacyDropdownOp {
     // (undocumented)
     readonly selectedIndex: number;
 }
+
+// @public
+export type SetMathEquationOp = {
+    readonly equationId: string;
+    readonly expression?: never;
+    readonly linear: string;
+    readonly op: 'setMathEquation';
+} | {
+    readonly equationId: string;
+    readonly expression: EquationExpression;
+    readonly linear?: never;
+    readonly op: 'setMathEquation';
+};
 
 // @public
 export function setPackageCommentResolved(packageStore: TreePackageStore, commentId: string, resolved: boolean, historyGroup?: HistoryGroup): SetCommentResolvedResult;
@@ -5246,6 +5355,9 @@ export interface TextArtOutline {
 export type TextBodyLowering = LoweredDrawingText | 'no-text' | 'unsupported';
 
 // @public
+export function textboxReadStoriesInPart(part: OoxmlPart): readonly TextboxStoryRoot[];
+
+// @public
 export function textboxStoriesInPart(part: OoxmlPart): readonly TextboxStoryRoot[];
 
 // @internal
@@ -5265,6 +5377,7 @@ export interface TextboxStoryProjection {
         top: number;
     }>;
     readonly legacyFrame?: TextboxLegacyFrame;
+    readonly linesFromBottom?: true;
     readonly noWrap?: true;
     readonly shadow?: LegacyTextboxShadow;
     readonly strokeCap?: 'round' | 'square';
@@ -5273,6 +5386,7 @@ export interface TextboxStoryProjection {
     readonly strokeHex: string | null;
     readonly strokeInset?: true;
     readonly strokeWidthEmu: number;
+    readonly unpaintedStrokeWidthEmu?: number;
     readonly verticalAnchor: 'top' | 'center' | 'bottom';
 }
 
@@ -5281,6 +5395,7 @@ export interface TextboxStoryRoot {
     readonly drawingNodeId: string;
     readonly hostParagraphId: string;
     readonly root: OoxmlElement;
+    readonly unplaced?: true;
 }
 
 // @public
@@ -5436,7 +5551,7 @@ export interface TransportPort {
 }
 
 // @public
-export const TREE_DOC_OP_KINDS: readonly ["replaceStoryBlocks", "insertText", "deleteText", "setParagraphMarkRevision", "proposeParagraphMerge", "insertCommentMarker", "acceptRevision", "rejectRevision", "acceptAllRevisions", "rejectAllRevisions", "setRevisionAttribution", "insertTab", "insertHardBreak", "insertPageBreak", "insertPageField", "insertComplexField", "insertEquation", "setFieldCode", "setListLevel", "setListNumbering", "setParagraphTabStops", "setParagraphBorders", "setParagraphMarkProperties", "splitParagraph", "splitParagraphMany", "joinParagraphs", "setRunProperties", "setParagraphProperties", "setSectionProperties", "setSectionMark", "insertHyperlink", "setHyperlinkTarget", "removeHyperlink", "setMathEquation", "removeMathEquation", "setContentControlValue", "removeContentControl", "insertInlineContentControl", "addRepeatingSectionItem", "removeRepeatingSectionItem", "deleteBlock", "insertTable", "moveTable", "insertParagraphBesideTable", "insertTableRow", "deleteTableRow", "insertTableColumn", "deleteTableColumn", "mergeTableCells", "splitTableCell", "setTableColumnWidths", "setTableRightEdgeWidth", "setTableRowHeight", "setTableProperties", "authorTable", "setTableCellBorders", "setTableCellFill", "setTableCellVerticalAlignment", "createHeaderFooter", "deleteHeaderFooter", "linkToPrevious", "unlinkFromPrevious", "setSectionFurnitureOptions", "setDocumentProtection", "setWatermark", "insertNote", "deleteNote", "convertNote", "convertAllNotes", "setNoteProperties", "setContentControlProperties", "insertContentControl", "insertFragment", "moveInlineDrawing", "insertDrawing", "replaceDrawingResource", "deleteDrawing", "resizeDrawing", "cropDrawing", "positionDrawing", "setDrawingWrap", "setDrawingMetadata", "setDrawingLocks", "transformDrawing", "setShapeFormat", "insertToc", "replaceTocResult", "removeToc", "rewriteTocPageNumbers", "refreshFieldResults", "setFieldResult", "setTextFormFieldDefault", "commitTextFormField", "setLegacyCheckbox", "setLegacyDropdown", "insertBuildingBlock", "insertBookmark", "deleteBookmark"];
+export const TREE_DOC_OP_KINDS: readonly ["replaceStoryBlocks", "insertText", "deleteText", "setParagraphMarkRevision", "proposeParagraphMerge", "insertCommentMarker", "acceptRevision", "rejectRevision", "acceptAllRevisions", "rejectAllRevisions", "setRevisionAttribution", "insertTab", "insertHardBreak", "insertPageBreak", "insertPageField", "insertComplexField", "insertEquation", "setFieldCode", "setListLevel", "setListNumbering", "setParagraphTabStops", "setParagraphBorders", "setParagraphMarkProperties", "splitParagraph", "splitParagraphMany", "joinParagraphs", "setRunProperties", "setParagraphProperties", "setSectionProperties", "setSectionMark", "insertHyperlink", "setHyperlinkTarget", "removeHyperlink", "setMathEquation", "removeMathEquation", "setContentControlValue", "removeContentControl", "insertInlineContentControl", "addRepeatingSectionItem", "removeRepeatingSectionItem", "deleteBlock", "insertTable", "moveTable", "insertParagraphBesideTable", "insertTableRow", "deleteTableRow", "insertTableColumn", "deleteTableColumn", "mergeTableCells", "splitTableCell", "setTableColumnWidths", "setTableRightEdgeWidth", "setTableRowHeight", "setTableProperties", "authorTable", "setTableCellBorders", "setTableCellFill", "setTableCellVerticalAlignment", "createHeaderFooter", "deleteHeaderFooter", "linkToPrevious", "unlinkFromPrevious", "setSectionFurnitureOptions", "setDocumentProtection", "setWatermark", "insertNote", "deleteNote", "convertNote", "convertAllNotes", "setNoteProperties", "setContentControlProperties", "insertContentControl", "insertFragment", "moveInlineDrawing", "insertDrawing", "insertEmbeddedObject", "replaceDrawingResource", "deleteDrawing", "resizeDrawing", "cropDrawing", "positionDrawing", "setDrawingWrap", "setDrawingMetadata", "setDrawingLocks", "transformDrawing", "setShapeFormat", "insertToc", "replaceTocResult", "removeToc", "rewriteTocPageNumbers", "refreshFieldResults", "setFieldResult", "setTextFormFieldDefault", "commitTextFormField", "setLegacyCheckbox", "setLegacyDropdown", "insertBuildingBlock", "insertBookmark", "deleteBookmark"];
 
 // @public
 export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
@@ -5459,6 +5574,7 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
     }[];
     readonly instruction: string;
     readonly op: 'insertToc';
+    readonly splitAt?: number;
 } | InsertTextOp | DeleteTextOp | {
     readonly kind: 'ins' | 'del';
     readonly op: 'setParagraphMarkRevision';
@@ -5599,17 +5715,14 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
     readonly relationshipId?: string;
     readonly tooltip?: string;
 } | {
+    readonly clearStyleIds?: readonly string[];
     readonly linkId: string;
     readonly op: 'removeHyperlink';
     readonly range?: {
         readonly end: number;
         readonly start: number;
     };
-} | {
-    readonly equationId: string;
-    readonly linear: string;
-    readonly op: 'setMathEquation';
-} | {
+} | SetMathEquationOp | {
     readonly equationId: string;
     readonly op: 'removeMathEquation';
 } | {
@@ -5841,13 +5954,15 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
     readonly op: 'moveInlineDrawing';
     readonly paragraphId: string;
 } | {
+    readonly afterNodeId?: string;
     readonly bias?: 'left' | 'right';
     readonly drawing: OoxmlDrawingNode;
     readonly offset: number;
     readonly op: 'insertDrawing';
     readonly paragraphId: string;
     readonly revision?: RevisionAttributionInput;
-} | {
+    readonly runProperties?: OoxmlRunPropertiesNode;
+} | InsertEmbeddedObjectOp | {
     readonly drawingNodeId: string;
     readonly op: 'replaceDrawingResource';
     readonly relationshipId: string;
@@ -6233,6 +6348,8 @@ export class TreePackageStore {
     // (undocumented)
     get packageRevision(): number;
     partFor(scope: StoryScope): OoxmlPart | null;
+    // @internal
+    promoteGroupedStoryTransaction(beforePackage: OoxmlPackage, store: TreeDocumentStore, checkpoint: TreeDocumentCheckpoint, historyGroup: HistoryGroup | undefined): TreeModelChange;
     promoteStoryTransactionToPackageUnit(beforePackage: OoxmlPackage, store: TreeDocumentStore, checkpoint: TreeDocumentCheckpoint,
     _beforeDepth?: number): TreeModelChange;
     publishRemotePackage(pkg: OoxmlPackage, attribution: RemotePackageAttribution): PackageTransactResult;
@@ -6425,6 +6542,9 @@ export interface VectorShapeComponent {
     readonly fillHex: string | null;
     readonly fillPattern?: VectorPattern;
     readonly fillRule?: 'nonzero';
+    // @internal
+    readonly groupMemberIndex?: number;
+    readonly picturesBelow?: number;
     readonly shadow?: ShapeShadow;
     readonly shadowOnly?: true;
     // (undocumented)

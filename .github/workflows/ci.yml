@@ -26,7 +26,8 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    # collaboration-format-next collects collaboration format changes for one release.
+    branches: [main, collaboration-format-next]
 
 # Least-privilege default GITHUB_TOKEN: lint/test/build only read the repo.
 permissions:
@@ -184,6 +185,11 @@ jobs:
       - name: Check demo loading backgrounds
         if: "matrix.check == 'browser'"
         run: bunx playwright test --config e2e/editor-smoke.config.ts e2e/demo-loading-background.interaction.spec.ts
+      # Closing the Paragraph dialog keeps the scroll position and a collapsed caret, which
+      # happy-dom cannot reproduce.
+      - name: Check Paragraph dialog focus and scroll
+        if: "matrix.check == 'browser'"
+        run: bunx playwright test --config e2e/editor-smoke.config.ts e2e/paragraph-dialog.interaction.spec.ts
       - name: Check table revision grouping in the editor
         if: "matrix.check == 'review-tables'"
         run: bunx playwright test --config e2e/editor-smoke.config.ts e2e/table-review-grouping.interaction.spec.ts
@@ -336,12 +342,14 @@ jobs:
       - name: Collaboration policy
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          # The branch a pull request merges into. A push to main checks main.
+          TARGET_BRANCH: ${{ github.base_ref || github.ref_name }}
           RELEASE_BRANCH: ${{ startsWith(github.head_ref, 'changeset-release/') }}
         run: |
           if [ "$RELEASE_BRANCH" = true ]; then
             bun run collaboration:check --release
           else
-            bun run collaboration:check --base "$BASE_SHA"
+            bun run collaboration:check --base "$BASE_SHA" --target "$TARGET_BRANCH"
           fi
       - name: Pack collaboration candidate
         run: node scripts/collaboration/cli.mjs pack
@@ -408,7 +416,9 @@ jobs:
         shard: ['1/6', '2/6', '3/6', '4/6', '5/6', '6/6']
     name: unit (${{ matrix.shard }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Pushes also run the collaboration scenarios and replays, 150 to 550 seconds per file, so
+    # their shards get more time than pull request shards.
+    timeout-minutes: ${{ github.event_name == 'push' && 30 || 20 }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7

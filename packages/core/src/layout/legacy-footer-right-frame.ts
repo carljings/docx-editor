@@ -89,7 +89,11 @@ function rightFramePair(part: OoxmlPart): { framed: string; anchor: string; y: n
   )
     return null;
   const y = attr(frame, 'y') ?? '0';
-  if (!['0', '1'].includes(y) || readLegacyPageField(framed) !== '' || !textAnchor(anchor))
+  if (
+    !['0', '1'].includes(y) ||
+    readLegacyPageField(framed, { decimalResult: true }) !== '' ||
+    !textAnchor(anchor)
+  )
     return null;
   return { framed: framed.id, anchor: anchor.id, y: Number(y) / 20 };
 }
@@ -127,7 +131,8 @@ function inkExtent(fragment: ParagraphFragmentRecord): { left: number; right: nu
  * `w:wrap="none"` keeps the text of that paragraph where it is. So the frame adds no flow
  * height: the anchor paragraph opens the story, and the frame shares its band at the right
  * margin. The caller bounds the source tree. Anything else stays in ordinary flow, including
- * anchor text that would reach under the frame.
+ * anchor text that would reach under the frame. That test runs again on each page, so the lane
+ * takes a decimal result only (see `readLegacyPageField`).
  */
 export function positionRightFooterPageFrame<
   T extends { blocks: BlockFragmentRecord[]; bottom: number },
@@ -185,10 +190,11 @@ export function positionRightFooterPageFrame<
       },
     ],
   };
-  // Both canonical paragraphs stay addressable; framePr is never rewritten.
+  // Both canonical paragraphs stay addressable; framePr is never rewritten. The footer
+  // reserves the anchor's height only, even when the frame's runs are taller.
   return {
     ...flow,
     blocks: [placed, opened],
-    bottom: Math.max(placed.box.y + placed.box.height, opened.box.y + opened.box.height),
+    bottom: opened.box.y + opened.box.height,
   };
 }

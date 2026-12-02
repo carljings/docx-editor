@@ -91,7 +91,45 @@
     "linkedTextBoxPaste": "No se puede pegar texto en un cuadro de texto vinculado. Coloca el cursor en el texto para pegar.",
     "textBoxPicturePaste": "Un cuadro de texto solo admite texto. Pega sin formato para pegar solo el texto.",
     "shapePasteText": "Esta forma no tiene texto en el que pegar. Coloca el cursor en el texto para pegar.",
-    "textBoxPaste": "El texto de este cuadro de texto no se puede editar. Coloca el cursor en el texto para pegar."
+    "textBoxPaste": "El texto de este cuadro de texto no se puede editar. Coloca el cursor en el texto para pegar.",
+    "equationMatrix": "No puedes editar esta matriz en formato lineal, porque su alineación, espaciado o configuración de marcadores de posición no tienen forma lineal.",
+    "equationMatrixCell": "No puedes editar esta matriz en formato lineal, porque una celda contiene texto como & o @ o un paréntesis sin pareja.",
+    "equationMatrixDelimiter": "Solo puedes editar un delimitador en formato lineal como un par de signos de agrupación alrededor de una matriz, sin otra configuración de delimitador.",
+    "equationMatrixFence": "No puedes editar estos caracteres delimitadores en formato lineal. Alrededor de una matriz, usa (), [], || o ‖‖.",
+    "equationMatrixNotationText": "No puedes editar esta ecuación en formato lineal, porque su texto contiene ■( o \\matrix(, que inicia una matriz.",
+    "equationMatrixRagged": "Haz que todas las filas de la matriz tengan el mismo número de celdas.",
+    "equationTooLarge": "Esta ecuación es demasiado grande. Usa menos partes anidadas o repetidas.",
+    "equationTextTooLong": "Esta ecuación es demasiado larga. Usa 512 caracteres como máximo.",
+    "equationMatrixTooLarge": "Una matriz puede tener como máximo 64 filas y 64 columnas.",
+    "equationTooLargeToEdit": "Esta ecuación es demasiado grande para editarla en formato lineal.",
+    "imageTrackedReplace": "Esta imagen no se puede reemplazar como sugerencia",
+    "pictureInsertFieldResult": "No se puede insertar una imagen dentro del resultado de un campo. Coloque el cursor fuera del campo.",
+    "pictureInsertForeign": "Aquí no puede ir una imagen dentro de la sugerencia de otro autor. Mueva el cursor fuera del vínculo o del control de contenido.",
+    "pictureInsertRefused": "No se puede insertar una imagen aquí. Mueva el cursor.",
+    "pictureInvalid": "La imagen no es una imagen PNG, JPEG, GIF, BMP o WebP válida.",
+    "previewInvalid": "La vista previa no es una imagen PNG, JPEG, GIF, BMP o WebP válida.",
+    "trackedAuthor": "El modo de sugerencias necesita un nombre de autor. Defina un autor para sugerir cambios.",
+    "tocReadOnly": "La tabla de contenido se genera y no se puede editar.",
+    "tocBlock": "Esto quedaría dentro de la tabla de contenido. Agregue primero un párrafo después de esta línea.",
+    "pictureInsertPosition": "Aquí no puede ir una imagen. Aleje el cursor del campo o de la referencia de nota.",
+    "pictureInsertTableCell": "No se puede insertar una imagen dentro del texto de una celda de tabla. Mueva el cursor al inicio o al final del texto de la celda.",
+    "editingModeChanged": "El modo de edición cambió. Vuelva a ejecutar el comando.",
+    "replaceFieldResult": "El modo de sugerencias no puede proponer un reemplazo dentro del resultado de un campo.",
+    "replacePosition": "El modo de sugerencias no puede proponer el reemplazo en esta posición.",
+    "replaceCrowded": "El modo de sugerencias no puede proponer un reemplazo en un párrafo tan grande, con más de 128 imágenes y objetos o demasiado contenido. Reemplácelo en el modo de edición.",
+    "replaceNoPosition": "Este objeto no tiene una posición propia en el texto, así que el modo de sugerencias no puede proponer su reemplazo.",
+    "replacePictureControl": "Un control de contenido de imagen contiene una imagen, así que el modo de sugerencias no puede proponer un reemplazo.",
+    "objectOwner": "Un objeto en esta parte no puede recibir una nueva parte de datos.",
+    "objectTooLarge": "El marcado de este objeto es demasiado grande o está demasiado anidado para reescribirlo.",
+    "replaceUnresolved": "Este objeto hace referencia a una parte externa o que falta, así que el modo de sugerencias no puede proponer una copia.",
+    "objectNoPartName": "El paquete no tiene un nombre libre para una nueva parte de datos.",
+    "objectRelationships": "No se pueden escribir las relaciones de la parte que contiene este objeto.",
+    "objectNoParts": "Este objeto no tiene vista previa ni datos que reemplazar.",
+    "objectTrackedDeletion": "Este objeto es una eliminación con seguimiento y no se puede reemplazar.",
+    "textComposing": "Se está componiendo texto. Inténtelo de nuevo cuando termine.",
+    "objectMoveSource": "Este objeto es el origen de un movimiento con seguimiento y no se puede reemplazar.",
+    "replaceMoveDestination": "El modo de sugerencias no puede proponer un reemplazo dentro de un movimiento con seguimiento. Reemplácelo en el modo de edición.",
+    "objectLinked": "Un objeto vinculado conserva su destino externo y no se puede reemplazar."
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",
@@ -267,7 +305,9 @@
     "decrease": "Reducir tamaño de fuente",
     "increase": "Aumentar tamaño de fuente",
     "label": "Tamaño de fuente",
-    "listLabel": "Tamaños de fuente"
+    "listLabel": "Tamaños de fuente",
+    "decreaseShortcut": "Reducir tamaño de fuente (Ctrl+Shift+<)",
+    "increaseShortcut": "Aumentar tamaño de fuente (Ctrl+Shift+>)"
   },
   "zoom": {
     "ariaLabel": "Zoom: {label}",
@@ -370,7 +410,17 @@
         "a5": "A5 (5.83\" × 8.27\")",
         "b5": "B5 (6.93\" × 9.84\")",
         "executive": "Ejecutivo (7.25\" × 10.5\")"
-      }
+      },
+      "pageSizeNames": {
+        "letter": "Carta",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Ejecutivo"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})"
     },
     "watermark": {
       "title": "Marca de agua",
@@ -480,7 +530,9 @@
       "tabLeaderUnderscore": "Subrayado",
       "tabEmpty": "No hay tabulaciones definidas.",
       "tabPositionLabel": "{position} pulg.",
+      "tabPositionLabelCm": "{position} cm",
       "tabRemoveAt": "Eliminar la tabulación en {position} pulgadas",
+      "tabRemoveAtCm": "Eliminar la tabulación en {position} centímetros",
       "refused": "Esos valores no se pueden aplicar aquí.",
       "tabMixed": "Los párrafos seleccionados tienen tabulaciones distintas.",
       "mixed": "Mixto",
@@ -514,6 +566,10 @@
       "oneCell": "Divide en al menos dos celdas",
       "submit": "Dividir"
     }
+  },
+  "units": {
+    "inch": "pulg.",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "Desconocido",
@@ -881,7 +937,7 @@
   "equationPopup": {
     "title": "Editar ecuación",
     "inputLabel": "Formato lineal",
-    "placeholder": "Escribe una ecuación",
+    "placeholder": "Escribe una ecuación, por ejemplo \\matrix(a&b@c&d)",
     "apply": "Aplicar",
     "delete": "Eliminar",
     "refused": "No se pudo aplicar la ecuación. Revisa la sintaxis e inténtalo de nuevo."
@@ -1006,7 +1062,8 @@
     "leftIndent": "Sangría izquierda",
     "rightIndent": "Sangría derecha",
     "topMargin": "Margen superior",
-    "bottomMargin": "Margen inferior"
+    "bottomMargin": "Margen inferior",
+    "tabStop": "Tabulación: {alignment}, {position}"
   },
   "loading": {
     "label": "Cargando"
@@ -1030,6 +1087,7 @@
     "scopeDocument": "Todo el documento",
     "scopeSection": "Esta sección",
     "previewFallback": "Nota al pie",
+    "openHint": "Haga doble clic para abrir",
     "chromeAriaLabel": "Edición de notas",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "Nota al pie",

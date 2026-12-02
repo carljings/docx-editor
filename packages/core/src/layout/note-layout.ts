@@ -36,6 +36,7 @@ import { withResolvedListItems } from './list-resolve.ts';
 import { noteSeparatorRuleBox } from './note-separator-rule.ts';
 import type { BlockFragmentRecord, LayoutBox, TextMeasurer } from './semantic-records.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
+import { withoutTrailingHiddenMarkParagraphs } from './hidden-paragraph-mark.ts';
 import { noteStoryBlocks } from './story-roots.ts';
 import {
   DEFAULT_REVISION_DISPLAY_MODE,
@@ -291,7 +292,11 @@ export function layoutNoteStory(
 
   const scopeId = formatNoteScopeId(noteKind, noteId);
   const displayMode = options.displayMode ?? DEFAULT_REVISION_DISPLAY_MODE;
-  const blocks = noteStoryBlocks(note, displayMode, options.revisionAuthorFilter);
+  const storyBlocks = noteStoryBlocks(note, displayMode, options.revisionAuthorFilter);
+  const blocks =
+    noteTypeOf(note) === 'continuationNotice'
+      ? withoutTrailingHiddenMarkParagraphs(storyBlocks, displayMode, options.revisionAuthorFilter)
+      : storyBlocks;
   const prefix = noteLineIdPrefix(noteKind, noteId);
   let lineCounter = 0;
   const width = Math.max(1, contentWidth);
@@ -330,6 +335,8 @@ export function layoutNoteStory(
   const flow = flowBlocksInBox(blocks, 0, width, 0, 0, {
     measurer: options.measurer,
     cache: options.cache,
+    // TOC detection reads the body only, so a note story has no TOC link ranges.
+    tocLinkStyleRanges: undefined,
     // The projected pieces are cached, not merely the authored paragraph text. A shared
     // exporter/browser cache can therefore only reuse them within the revision projection
     // that produced them. Keep the unfiltered default key stable, matching furniture.
@@ -372,6 +379,7 @@ export function layoutNoteStory(
       ? { paragraphLineUnitPt: options.lineGridPitchPt, snapsStoryLines: true as const }
       : {}),
     tableNestingOffset: 1,
+    noteStory: true,
     ...(options.defaultTabStopPt !== undefined
       ? { defaultTabStopPt: options.defaultTabStopPt }
       : {}),
@@ -565,7 +573,11 @@ export function layoutNoteSeparator(
         options.displayMode,
         options.revisionAuthorFilter
       );
-      let flowHeight = laid.flowHeight;
+      // The separator mark sits in an ordinary paragraph (ECMA-376 Part 1, §17.11.23
+      // separator), so its flow height keeps the space after from the paragraph cascade
+      // (§17.7.2), including the application default for an omitted `w:pPrDefault`
+      // (§17.7.5.3). The first note starts below that space.
+      const flowHeight = laid.flowHeight;
       let ruleBox: LayoutBox | undefined;
       let ruleColor: string | null | undefined;
       let singleRule = false;
@@ -577,28 +589,6 @@ export function layoutNoteSeparator(
           )
         );
         singleRule = markers.length === 1;
-        const last = paragraphs.at(-1);
-        const authoredBlocks = noteStoryBlocks(
-          authored,
-          options.displayMode,
-          options.revisionAuthorFilter
-        );
-        const lastBlock = authoredBlocks.at(-1);
-        const properties =
-          lastBlock?.kind === 'paragraph'
-            ? lastBlock.children.find((child) => child.kind === 'paragraphProperties')
-            : undefined;
-        // Plain separators do not acquire the body's implicit trailing paragraph space.
-        // Explicit paragraph spacing and named styles remain part of their story geometry.
-        const hasAuthoredSpacing =
-          properties?.kind === 'paragraphProperties' &&
-          properties.children.some(
-            (child) =>
-              child.localName === 'pStyle' ||
-              (child.localName === 'spacing' &&
-                child.attributes.some((attribute) => attribute.localName === 'after'))
-          );
-        flowHeight -= hasAuthoredSpacing ? 0 : (last?.spacing.after ?? 0);
         const marker = markers[0];
         if (marker) {
           ruleColor = marker.span.style.color;

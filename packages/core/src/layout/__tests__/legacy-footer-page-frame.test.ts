@@ -58,7 +58,7 @@ test('centers the legacy PAGE frame without charging its empty anchor paragraph 
   const second = story.fragments[1]!;
   if (first.kind !== 'paragraph' || second.kind !== 'paragraph')
     throw new Error('paragraphs required');
-  expect(story.flowHeight).toBeCloseTo(first.box.height + 0.05, 3);
+  expect(story.flowHeight).toBeCloseTo(second.box.height, 3);
   expect(first.alignment).toBe('center');
   const span = first.lines[0]!.spans[0]!;
   expect(span.box.x + span.box.width / 2).toBeCloseTo(200, 4);
@@ -101,12 +101,7 @@ function expectPlacedBeside(content: string): void {
 
 test('leaves other frame structures in ordinary flow', () => {
   const samples = [
-    body.replace('w:y="1"', 'w:y="200"'),
     body.replace('w:y="1"', 'w:y="1" w:w="200"'),
-    body.replace(' PAGE ', ' NUMPAGES '),
-    body.replace(' PAGE ', ' PAGEREF anchor '),
-    body.replace('<w:t>1</w:t>', '<w:t>Page 1</w:t>'),
-    body.replace(frame, frame + '<w:spacing w:after="200"/>'),
     body.replace(frame, frame + frame),
     body.replace('w:xAlign="center"', 'xAlign="center"'),
     body.replace('<w:t>1</w:t>', '<w:t>' + '1'.repeat(257) + '</w:t>'),
@@ -115,8 +110,16 @@ test('leaves other frame structures in ordinary flow', () => {
     const story = layoutHeaderFooterStory(partOf(content), 400, measurer, 'test');
     expect(story.fragments[1]!.box.y).toBeGreaterThan(0);
   }
-  // A number that stays clear of the anchor's text takes the general story frame lane.
+  // Another field in the frame is one line of inline content as well: the frame sizes itself
+  // to that line and takes the general story frame lane.
+  expectPlacedBeside(body.replace(' PAGE ', ' NUMPAGES '));
+  // Paragraph spacing sits inside the frame, so it moves nothing in the story.
+  expectPlacedBeside(body.replace(frame, frame + '<w:spacing w:after="200"/>'));
+  expectPlacedBeside(body.replace(' PAGE ', ' PAGEREF anchor '));
+  // A number that stays clear of the anchor's text takes the general story frame lane, even
+  // when `w:y` moves it below the anchor's band.
   expectPlacedBeside(body.replace('w:xAlign="center"', 'w:xAlign="left"'));
+  expectPlacedBeside(body.replace('w:y="1"', 'w:y="200"'));
   expectPlacedBeside(
     body.replace('</w:pPr></w:p>', '</w:pPr><w:r><w:t>not empty</w:t></w:r></w:p>')
   );
@@ -146,9 +149,31 @@ test('centers PAGE over a middle-dot anchor without moving or merging its text',
       end = first.lines[0]!.spans.at(-1)!.box;
     expect((start.x + end.x + end.width) / 2).toBeCloseTo(200, 4);
     expect(second.box.y).toBe(0);
-    expect(projected.flowHeight).toBeCloseTo(first.box.height + 0.05, 3);
+    expect(projected.flowHeight).toBeCloseTo(second.box.height, 3);
   }
   expect(serializeOoxmlPart(part)).toBe(before);
+});
+
+test('a number in letters keeps its own line over a middle-dot anchor', () => {
+  // The dots share the band with the number, and the lane keeps no room for `viii`.
+  const decorated = body
+    .replace(
+      '</w:pPr></w:p>',
+      '<w:jc w:val="center"/></w:pPr><w:r><w:t xml:space="preserve">·   ·</w:t></w:r></w:p>'
+    )
+    .replace('<w:t>1</w:t>', '<w:t>i</w:t>');
+  const story = layoutHeaderFooterStory(partOf(decorated), 400, measurer, 'decorated-roman');
+  expect(story.fragments[1]!.box.y).toBeGreaterThan(0);
+  for (const pageNumber of [1, 8, 88]) {
+    const projected = story.withPageContext({
+      pageNumber,
+      pageCount: 200,
+      sectionPageCount: 200,
+      format: 'lowerRoman',
+    });
+    expect(projected.fragments[1]!.box.y).toBeGreaterThan(0);
+    expect(projected.flowHeight).toBe(story.flowHeight);
+  }
 });
 
 test('does not overlay meaningful, left-aligned or field-bearing anchor content', () => {
@@ -202,17 +227,48 @@ test('an instruction split across instrText runs still takes the frame lane', ()
   expect(second.box.y).toBe(0);
 });
 
-test('switches the page-field projection does not evaluate stay in ordinary flow', () => {
-  // The lane must never claim a field whose value the page context will not refresh; the
-  // cached text would then repeat on every page.
+test('a page field with a switch the projection does not evaluate still leaves the flow', () => {
+  // The frame is placed by its geometry, not by what its line says. The line keeps the result
+  // the file stores, as it does in ordinary flow, and the general story frame lane sizes the
+  // frame to it.
   for (const instruction of ['PAGE \\* Ordinal \\* MERGEFORMAT', ' PAGE \\* CardText ']) {
+    expectPlacedBeside(
+      body.replace(' PAGE ', instruction).replace('<w:t>1</w:t>', '<w:t>1st</w:t>')
+    );
+  }
+});
+
+test('a cached result too long for a page number keeps the ordinary flow on every page', () => {
+  // 120 letters lay out as two lines without a page context. The frame lanes leave such a
+  // paragraph alone in every layout, so a page context does not move it into a frame.
+  const long = body.replace('<w:t>1</w:t>', `<w:t>${'y'.repeat(120)}</w:t>`);
+  const story = layoutHeaderFooterStory(partOf(long), 400, measurer, 'long');
+  expect(story.fragments[1]!.box.y).toBeGreaterThan(0);
+  const projected = story.withPageContext({ pageNumber: 3, pageCount: 9, sectionPageCount: 9 });
+  expect(projected.fragments[1]!.box.y).toBeGreaterThan(0);
+  expect(projected.fragments.some((block) => block.kind === 'paragraph' && block.outOfFlow)).toBe(
+    false
+  );
+});
+
+test('a page number in letters or between dashes is centered like one in digits', () => {
+  const digits = layoutHeaderFooterStory(partOf(), 400, measurer, 'digits');
+  // What a section stores for `lowerRoman`, `upperLetter` and `numberInDash` numbering.
+  for (const cached of ['iv', 'D', '- 4 -', 'Page 1']) {
     const story = layoutHeaderFooterStory(
-      partOf(body.replace(' PAGE ', instruction)),
+      partOf(body.replace('<w:t>1</w:t>', `<w:t>${cached}</w:t>`)),
       400,
       measurer,
-      'unevaluated'
+      'formats'
     );
-    expect(story.fragments[1]!.box.y).toBeGreaterThan(0);
+    const [first, second] = story.fragments;
+    if (first?.kind !== 'paragraph' || second?.kind !== 'paragraph')
+      throw new Error('paragraphs required');
+    expect(first.box.x + first.box.width / 2).toBeCloseTo(200, 4);
+    expect(first.box.width).toBeCloseTo(digits.fragments[0]!.box.width * cached.length, 4);
+    expect(first.box.y).toBe(digits.fragments[0]!.box.y);
+    expect(second.box).toEqual(digits.fragments[1]!.box);
+    expect(story.flowHeight).toBe(digits.flowHeight);
   }
 });
 
@@ -255,4 +311,23 @@ test('clicks on the middle-dot decoration reach the anchor paragraph', () => {
   expect(onDot?.position).toEqual({ paragraphId: anchor.paragraphId, offset: 0 });
   const onPage = hitTestFragments(model, 0, story.fragments, { x: 200, y: 3 });
   expect(onPage?.position.paragraphId).toBe(framed.paragraphId);
+});
+
+test('a PAGE frame in larger runs than its empty anchor keeps the anchor height', () => {
+  const plain = layoutHeaderFooterStory(partOf(), 400, measurer, 'test');
+  const larger = body.replaceAll('<w:r>', '<w:r><w:rPr><w:sz w:val="40"/></w:rPr>');
+  const story = layoutHeaderFooterStory(partOf(larger), 400, measurer, 'test');
+  const [first, second] = story.fragments;
+  if (first?.kind !== 'paragraph' || second?.kind !== 'paragraph')
+    throw new Error('paragraphs required');
+  // The frame's line comes from its own runs and starts 1 twip below the anchor's top.
+  expect(first.lines[0]!.box.height).toBeGreaterThan(second.lines[0]!.box.height);
+  expect(first.box.y).toBeCloseTo(second.box.y + 0.05, 6);
+  const span = first.lines[0]!.spans[0]!;
+  expect(span.box.x + span.box.width / 2).toBeCloseTo(200, 4);
+  // The footer reserves the empty anchor's height, so the frame ends below the story.
+  expect(second.box.y).toBe(0);
+  expect(story.flowHeight).toBeCloseTo(second.box.height, 6);
+  expect(story.flowHeight).toBeCloseTo(plain.flowHeight, 6);
+  expect(first.box.y + first.box.height).toBeGreaterThan(story.flowHeight);
 });

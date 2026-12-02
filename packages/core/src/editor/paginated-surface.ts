@@ -23,7 +23,7 @@ import {
   revisionFacingPages,
   revisionParagraphMarkVisible,
 } from './surface-revision-markup.ts';
-import { createDrawingGestures } from './surface-drawing-gestures.ts';
+import { createDrawingGestures, drawingKeyMethods } from './surface-drawing-gestures.ts';
 import { createTextboxEditing } from './surface-textbox-editing.ts';
 import { storyOutsideTextbox, textboxOwnerDeps } from './surface-textbox-owner.ts';
 import { createCaretComplexScriptResolver } from './surface-complex-script.ts';
@@ -48,13 +48,19 @@ import {
   fullyProtectedTocParagraphs,
   tocControlId,
   tocForElement,
-  tocEscapePosition,
   tocAtPosition,
+  TOC_READ_ONLY_REFUSAL,
   selectionTouchesTocRange,
   opTouchesTocRange,
+  batchTouchesTocRange,
   paragraphInBodyToc,
+  tocProtectsParagraph,
 } from './surface-toc-ranges.ts';
 import { tocBoundaryForLayout } from './surface-toc-boundary.ts';
+import { insertBlockAnchor } from './insert-block-anchor.ts';
+import { insertTocOp, splitsTocSource } from './surface-toc-insert.ts';
+import { tocCommandRefusal } from './toc-command-refusal.ts';
+import { settleTocMotion, tocMotionEscape } from './surface-toc-navigation.ts';
 import { resolveTocSources } from '../store/package/toc-sources.ts';
 import { createTocCommands } from './surface-toc-commands.ts';
 import {
@@ -84,6 +90,7 @@ import { createReviewOrderIndex } from './surface-review-order.ts';
 import { litReviewKeys } from './review-replacement-pairs.ts';
 import { bodyBlockCountOf, bodyBlockLimitAfter, bodyBlocksOf } from '../layout/body-block-limit.ts';
 import { snapshotLayoutSession } from '../layout/layout-session-snapshot.ts';
+import { sectionTextAreaTwips } from '../layout/page-margin-settings.ts';
 import { furnitureLaterSteps } from './surface-furniture-later.ts';
 import {
   createContentControlWidgetSessions,
@@ -136,7 +143,6 @@ import {
   parentNodeOf,
   ORIGIN_IDS,
   paragraphTextOf,
-  parseTocInstruction,
   planTocEntries,
   resolveTocRowHeadings,
   validateTreeOp,
@@ -172,7 +178,6 @@ import {
   type CellSelection,
   type ContentControlBoundaryRecord,
   type LayoutScope,
-  type NavigationCommand,
   type ReviewItem,
   type ReviewRevisionKind,
   type SemanticLayout,
@@ -264,6 +269,7 @@ import {
   createKeyDownHandler,
 } from './surface-input.ts';
 import { createSurfaceClipboardOps } from './surface-clipboard-ops.ts';
+import { createLockedDeletionFeedback } from './surface-locked-deletion-feedback.ts';
 import { createSurfaceRangeEditOps } from './surface-range-edit.ts';
 import { createSurfaceWordDeletion } from './surface-word-deletion.ts';
 import {
@@ -302,6 +308,7 @@ import { createSurfaceCaret } from './surface-caret.ts';
 import { createSurfaceBookmarks, storyContentBox } from './surface-bookmarks.ts';
 import { defaultTableLabel, type TableInteractionLabelKey } from './table-chrome.ts';
 import { createSurfaceTableInteraction } from './surface-table-interaction.ts';
+import { focusPagesLayerInPlace, focusSurfaceInPlace } from './surface-focus.ts';
 import { createSurfaceFormat } from './surface-format.ts';
 import { createSurfaceFormatPainter } from './surface-format-painter.ts';
 import { authoredRunPropertiesAt, type SurfaceProperty } from './surface-formatting.ts';
@@ -356,9 +363,10 @@ import { createChartOps } from './surface-chart-ops.ts';
 import {
   createHeaderFooterScopeController,
   isDocumentProtectionBatch,
+  isWriteAwayFromCaret,
 } from './surface-hf-editing.ts';
-import { createNoteOps } from './surface-note-ops.ts';
-import { notePropertiesStateOf, notePreviewTextOf } from './surface-note-state.ts';
+import { createNoteOps, laidOutNote, REMOVED_NOTE, REVEAL_NOTE } from './surface-note-ops.ts';
+import { notePropertiesStateOf, surfaceNoteReads } from './surface-note-state.ts';
 import { createDerivationPrewarmSteps, scheduleDerivationPrewarm } from './derivation-prewarm.ts';
 import { runWithTransactionActor } from '../store/package/actor-scoped-ids.ts';
 import {
@@ -439,8 +447,6 @@ export function mountPaginatedSurface(
       options.tableInteractionLabel ?? ((key: TableInteractionLabelKey) => defaultTableLabel(key)),
   };
   const VIEWING_REFUSAL = 'the document is open for viewing';
-  /** Document protection, as opposed to the reversible mode — the wording `gateCommand` uses. */
-  const TOC_READ_ONLY_REFUSAL = 'the table of contents is generated and read-only';
   /** Set while formatting writes its ops outside a selected table of contents. */
   let formattingOutsideToc = false;
   // The glyphs a serif Korean face lacks fall back to serif faces, in paint and measurement.
@@ -830,7 +836,7 @@ export function mountPaginatedSurface(
               { paragraphId, offset: replacing.end }
             ),
           }
-        : positionPastDeletion(editingLayout(), anchor);
+        : hiddenMarks.insertPoint(anchor);
     if (at.paragraphId !== paragraphId || at.offset !== offset) return [];
     return [
       {
@@ -1183,7 +1189,7 @@ export function mountPaginatedSurface(
     session: gatedSession,
     storyScope,
     orderedRange: () => orderedRange(),
-    writeRefusal: () => writeRefusal(true),
+    writeRefusal: (name) => writeRefusal(true, name ? [{ op: 'deleteBookmark', name }] : []),
     commit: (run, selectionAfter) => commit(run, selectionAfter),
     // Show the text after a leading page break; `goTo` still selects the whole bookmark.
     goToPosition: (position, options) =>
@@ -1233,8 +1239,14 @@ export function mountPaginatedSurface(
   }
 
   const format = createSurfaceFormat({
-    runFormatRefusal: () =>
-      commandProtectionRefusal({ type: 'toggleMark', mark: 'bold' }, surface)?.reason ?? null,
+    // Any run format meets the same protection; Bold stands for all of them.
+    runFormatRefusal: () => {
+      const bold = { type: 'toggleMark', mark: 'bold' } as const;
+      return (
+        (commandProtectionRefusal(bold, surface) ?? tocCommandRefusal(bold, surface))?.reason ??
+        null
+      );
+    },
     session: gatedSession,
     applyOutsideToc: (ops, apply) => {
       const kept = ops.filter((op) => !opTouchesToc(op));
@@ -1254,6 +1266,7 @@ export function mountPaginatedSurface(
     displayMode: () => revisionDisplayMode(),
     authorFilter: revisionFilter,
     paragraphMarkVisible,
+    paragraphMarkProtected: (paragraphId) => tocProtectsParagraph(session.part(), paragraphId),
     commit: (run, nextSelection, options) => commit(run, nextSelection, options),
     orderedRange: () => hiddenMarks.shownRange(orderedRange()),
     selectionMark: () => selectionMark(),
@@ -1505,7 +1518,7 @@ export function mountPaginatedSurface(
       // constructed `proposed` never shares cached pages with an `all-markup` one.
       displayMode: revisionDisplayMode(),
       showFieldCodes: context && !context.live ? false : showFieldCodes,
-      fieldResults: fieldScope.mode,
+      ...fieldScope.layout, // `fieldResults`, and a copy of `fieldDate` the host cannot mutate
       revisionAuthorFilter: activeAuthorFilter,
       bodyBlockLimit,
     } satisfies LayoutDocumentViewOptions & Record<keyof LayoutDocumentViewOptions, unknown>);
@@ -1705,7 +1718,7 @@ export function mountPaginatedSurface(
       kind === 'insertion'
         ? {
             ops: [] as readonly TreeDocOp[],
-            collapseTo: positionPastDeletion(editingLayout(), range.from),
+            collapseTo: hiddenMarks.insertPoint(range.from),
           }
         : deleteSelectionPlan(writer);
     const ops = attributeTrackedOps(plan.ops, revision, formattingTracked());
@@ -1901,6 +1914,7 @@ export function mountPaginatedSurface(
       );
     } else remoteCaret.noteLocal();
     scheduler.notify(modelChange);
+    noteOps?.documentChanged();
   });
   const collaborationPort = collaborationSession
     ? session.collaborationPort(collaborationSession.documentId)
@@ -3009,8 +3023,11 @@ export function mountPaginatedSurface(
     if (
       edits &&
       !protectionWrite &&
-      ((checkSelection && !formattingOutsideToc && selectionTouchesToc()) ||
-        ops.some((op) => opTouchesToc(op)))
+      ((checkSelection &&
+        !formattingOutsideToc &&
+        !isWriteAwayFromCaret(ops) &&
+        selectionTouchesToc()) ||
+        batchTouchesTocRange(session.part(), ops, editingMode === 'suggest'))
     ) {
       return TOC_READ_ONLY_REFUSAL;
     }
@@ -3147,6 +3164,7 @@ export function mountPaginatedSurface(
   /** The refusal (the refresh, reported, when the guard skips `run`), or null: landed or no-op. */
   function commit(...args: Parameters<typeof commitNow>): string | null {
     if (refreshWriteBlocked(container)) return refuse(writeBlockReason(container));
+    if (noteOps?.removedNoteBlocksEdit()) return refuse(REMOVED_NOTE);
     const finish = beginSurfaceCommit(container);
     try {
       return commitNow(...args);
@@ -3170,6 +3188,11 @@ export function mountPaginatedSurface(
           readonly rearmPending?: ArmedFormat;
           /** Queued composed text: it precedes the type buffer, and may leave its publish. */
           readonly composed?: { readonly publish: boolean };
+          /**
+           * The post-edit caret selects the drawing at it, as a host selection write does:
+           * a proposed picture or object copy stays selected, also after undo and redo.
+           */
+          readonly selectsDrawing?: boolean;
         }
       | undefined = {}
   ): string | null {
@@ -3230,7 +3253,10 @@ export function mountPaginatedSurface(
           // An edit placed a TEXT caret — typing beside an anchored image must not ring it.
           // Image property edits commit with no selectionAfter, so a resize or move drag
           // keeps its object selection, exactly as Word does.
-          setDrawingIntent({ kind: 'none' }, false);
+          setDrawingIntent(
+            options?.selectsDrawing ? { kind: 'programmatic' } : { kind: 'none' },
+            false
+          );
           desiredX = null;
           caretFollowPending = true;
         }
@@ -3462,7 +3488,8 @@ export function mountPaginatedSurface(
     later: (task) => afterNextPaint(timers, fieldScope.wrap(landing.wrap(task))),
     modelTextOf: (id) => paragraphTextOf(partOfNodeId(session, id) ?? session.part(), id),
     insertOwner: () => insertOwnerOf(contentControlAtCaret()),
-    compositionUsesTyping: () => typingSelectionPlan().outsidePromptId !== undefined,
+    compositionUsesTyping: () => typingSelectionPlan().composesAsTyping === true,
+    compositionDropped: () => drawingKeys.selectedDrawingKeepsText(),
     promptLanding: typedLanding,
     // The composition readback writes through the SAME lane as every other edit. Calling the
     // session directly skipped `trackedOps` and `writeRefusal`, so IME text in suggesting
@@ -3552,6 +3579,7 @@ export function mountPaginatedSurface(
       textboxEditing?.exit();
     },
     applyOps,
+    collaborative: !!collaborationSession,
     commit,
     selection: () => selection,
     selectionMark: () => selectionMark(),
@@ -3578,23 +3606,19 @@ export function mountPaginatedSurface(
       // The note just inserted only exists in the post-commit layout, which the commit
       // may have deferred under input pressure.
       flushLayout();
-      for (const page of currentLayout.pages) {
-        const note = [...(page.footnotes?.notes ?? []), ...(page.endnotes?.notes ?? [])].find(
-          (candidate) => candidate.scopeId === scopeId
-        );
-        if (!note) continue;
-        scrollToContentY(note.box.y, note.box.height, {
-          block: 'nearest',
-          offsetPx: 48,
-        });
-        return page.index;
-      }
-      return null;
+      const found = laidOutNote(currentLayout, scopeId);
+      if (found) scrollToContentY(found.note.box.y, found.note.box.height, REVEAL_NOTE);
+      return found?.pageIndex ?? null;
     },
     notify: () => options.onChange?.(currentState()),
     lastRejection: () => lastRejection,
     setLastRejection: (reason) => {
       lastRejection = reason === null ? null : refuse(reason);
+    },
+    // A microtask: it runs after the commit returns and before any input event task, so no
+    // keystroke reaches a note that the document no longer holds.
+    afterCommit: (run) => {
+      globalThis.queueMicrotask(fieldScope.wrap(() => destroyed || run()));
     },
   });
 
@@ -4037,12 +4061,10 @@ export function mountPaginatedSurface(
    */
   function insertTableOp(rows: number, cols: number) {
     if (!Number.isInteger(rows) || !Number.isInteger(cols) || rows < 1 || cols < 1) return null;
+    const anchor = insertBlockAnchor(session, selection.head, hiddenMarks.lineFirst);
+    if (anchor === null) return null;
     const section = structure.sectionPropertiesAt(selection.head.paragraphId);
-    const contentWidth =
-      section.pageSize.widthTwips -
-      section.margins.leftTwips -
-      section.margins.rightTwips -
-      section.margins.gutterTwips;
+    const contentWidth = sectionTextAreaTwips(section, session.settingsRoot()).widthTwips;
     // A section whose margins swallow the page still gets a usable table rather than a
     // refusal: the floor is the same minimum a column resize may drag to.
     const columnWidthTwips = Math.max(
@@ -4051,7 +4073,7 @@ export function mountPaginatedSurface(
     );
     return {
       op: 'insertTable' as const,
-      beforeParagraphId: selection.head.paragraphId,
+      ...anchor,
       rows,
       cols,
       columnWidthTwips,
@@ -4110,48 +4132,44 @@ export function mountPaginatedSurface(
     return committed;
   }
 
-  const INSERT_TOC_INSTRUCTION = 'TOC \\o "1-3" \\h';
-
-  function insertTocOp() {
-    const instruction = parseTocInstruction(INSERT_TOC_INSTRUCTION);
-    if (!instruction) return null;
-    const outline = session.documentOutline();
-    const plan = planTocEntries(
-      session.part(),
-      outline,
-      instruction,
-      pageNumbersFor(
-        surface.layout(),
-        outline.map((entry) => entry.blockId)
-      ),
-      tocParagraphIds(),
-      // Planning runs BEFORE the transaction, so no ambient actor is bound yet. Passed
-      // explicitly, the `_Toc` names two peers mint concurrently land in separate stripes
-      // instead of colliding on one name that then anchors both hyperlinks.
-      collaborationSession?.identity.actorId
-    );
-    return {
-      op: 'insertToc' as const,
-      beforeParagraphId: selection.head.paragraphId,
-      instruction: INSERT_TOC_INSTRUCTION,
+  const planInsertToc = () =>
+    insertTocOp({
+      session,
+      head: selection.head,
+      lineFirst: hiddenMarks.lineFirst,
+      suggesting: editingMode === 'suggest',
+      pageNumbers: (ids) => pageNumbersFor(surface.layout(), ids),
+      tocParagraphIds: tocParagraphIds(),
+      actorId: collaborationSession?.identity.actorId,
       alias: tocLabels?.title ?? 'TOC',
-      entries: plan.entries,
-      bookmarksToCreate: plan.bookmarksToCreate,
-    };
-  }
+    });
 
   function canInsertToc(): boolean {
     if (editingMode === 'view' || !session.editable || selectionTouchesToc()) return false;
-    const op = insertTocOp();
-    return op !== null && validateTreeOp(session.part(), op) === null;
+    const op = planInsertToc();
+    return op !== null && !opTouchesToc(op) && validateTreeOp(session.part(), op) === null;
   }
 
   function insertToc(): boolean {
     if (!canInsertToc()) return false;
-    const op = insertTocOp();
+    const op = planInsertToc();
     if (!op) return false;
     const existing = new Set(detectBodyTocs(session.part()).map((toc) => toc.id));
-    const inserted = applyJournaledOps([op], selectionMark(), undefined, BODY_STORY);
+    // A split heading becomes two headings, so its entries are planned again in the same
+    // undo step. Otherwise only the page numbers converge, as their own step.
+    const replan = splitsTocSource(op);
+    let created: DetectedToc | undefined;
+    let replanned = true;
+    const inserted = commitHistoryGroup.around(
+      surface,
+      () => {
+        const result = applyJournaledOps([op], selectionMark(), undefined, BODY_STORY);
+        created = detectBodyTocs(session.part()).find((toc) => !existing.has(toc.id));
+        if (result.committed && replan && created) replanned = refreshToc(created.id, 'entire');
+        return result;
+      },
+      (result) => result.committed
+    );
     if (!inserted.committed) {
       lastRejection = refuse(
         inserted.reason ?? 'the table of contents could not be inserted',
@@ -4159,8 +4177,9 @@ export function mountPaginatedSurface(
       );
       return false;
     }
-    const created = detectBodyTocs(session.part()).find((toc) => !existing.has(toc.id));
-    return created ? refreshToc(created.id, 'pageNumbers') : true;
+    // A refused replan keeps its reason in `lastRejection`, and the command reports it.
+    if (!created || replan) return replanned;
+    return refreshToc(created.id, 'pageNumbers');
   }
 
   function refreshToc(tocId?: string, mode: 'entire' | 'pageNumbers' = 'entire'): boolean {
@@ -4352,6 +4371,7 @@ export function mountPaginatedSurface(
       trackedOps,
       trackedChangeLanded: () => runtimeOptions.onTrackedChange?.(),
       revisionDisplayMode,
+      historyGroup: () => commitHistoryGroup.value,
       commit,
       ...drawingClipboardDeps(() => ({ surface, textbox: textboxEditing })),
     });
@@ -4778,12 +4798,7 @@ export function mountPaginatedSurface(
         selectionSync.selectionLineId()
       );
       if (!moved) return;
-      const tocIds = tocParagraphIds();
-      const outside = tocEscapePosition(
-        session.part(),
-        moved.position,
-        ['left', 'wordLeft', 'lineStart', 'up', 'pageUp'].includes(command)
-      );
+      const outside = tocMotionEscape(session.part(), moved.position, command);
       // The escape lands elsewhere, so the motion's caret (and its page) no longer applies.
       if (outside) moved = { ...moved, position: outside, caret: undefined };
       // Atomic navigation: a caret that landed INSIDE a locked inline control crosses it (or
@@ -4793,48 +4808,26 @@ export function mountPaginatedSurface(
         const crossed = leaveAtomicControl(layout, selection.head, moved.position);
         if (crossed !== moved.position) moved = { ...moved, position: crossed, caret: undefined };
       }
-      if (tocAtPosition(session.part(), moved.position)) {
-        if (extend) return;
-        const backwards = new Set<NavigationCommand>([
-          'left',
-          'wordLeft',
-          'lineStart',
-          'up',
-          'pageUp',
-        ]);
-        // The escape steps by LINE, never by character. A character step inside a row that
-        // has any text at all lands in the same paragraph, and the loop's own "we did not
-        // change paragraph" bail then fired on the first iteration: the caret could neither
-        // enter the region nor cross it, so everything past a table of contents was
-        // unreachable from the keyboard. A line step always leaves the row it starts on.
-        const escape: NavigationCommand = backwards.has(command) ? 'up' : 'down';
-        // One iteration per line the region occupies, plus slack for the landing line. The
-        // loop breaks the moment it is outside, so an over-generous bound costs nothing.
-        const limit = tocRegionLineCount(tocIds) + 4;
-        for (let step = 0; step < limit; step += 1) {
-          const next = navigateInActiveScope(
+      // A plain motion and a Shift motion settle the head around a TOC by the same rule.
+      const settled = settleTocMotion(
+        session.part(),
+        selection.head,
+        moved,
+        command,
+        (from, step) =>
+          navigateInActiveScope(
             editingLayout(),
-            moved.position,
-            escape,
-            moved.desiredX,
+            from.position,
+            step,
+            from.desiredX,
             hfScope?.getActive() ?? null,
             noteScopeId(),
             measurer
-          );
-          // Only a position that does not move at all is a dead end. Comparing paragraph ids
-          // alone treats ordinary movement within a row as one.
-          if (
-            !next ||
-            (next.position.paragraphId === moved.position.paragraphId &&
-              next.position.offset === moved.position.offset)
-          ) {
-            return;
-          }
-          moved = next;
-          if (!tocAtPosition(session.part(), moved.position)) break;
-        }
-        if (tocAtPosition(session.part(), moved.position)) return;
-      }
+          ),
+        tocRegionLineCount(tocParagraphIds()) + 4
+      );
+      if (!settled) return;
+      moved = settled;
       desiredX = moved.desiredX;
       // Note continuations share one EditorScope across pages: retarget the visual
       // occurrence before selection/caret paint so the DOM host follows geometry.
@@ -4924,12 +4917,12 @@ export function mountPaginatedSurface(
         );
         return;
       }
+      const forward = hiddenMarks.forwardJoinOps(position.paragraphId, next); // 'step': field codes
+      if (forward === 'step') return setSelection(collapsedAt({ paragraphId: next, offset: 0 }));
       commit(
         () =>
           applyOps(
-            hiddenMarks.forwardJoinOps(position.paragraphId, next) ?? [
-              { op: 'joinParagraphs', firstId: position.paragraphId, secondId: next },
-            ],
+            forward ?? [{ op: 'joinParagraphs', firstId: position.paragraphId, secondId: next }],
             selectionMark()
           ),
         () => collapsedAt(position),
@@ -5060,10 +5053,10 @@ export function mountPaginatedSurface(
       renderOverlay();
     },
     retainedSelection: () => retainedSelection,
-
     publishedLayout: () => currentLayout,
 
     drawingSelectionIntent: () => drawingIntent,
+    ...drawingKeyMethods(() => drawingKeys),
 
     overlayCoordinates: () =>
       Object.freeze({
@@ -5603,7 +5596,8 @@ export function mountPaginatedSurface(
       };
       return result;
     },
-    notePreviewText: (scopeId) => notePreviewTextOf(session, scopeId),
+    // The mark reads layout: flush first, as every synchronous geometry read does.
+    ...surfaceNoteReads(session, () => (flushPendingInputAndLayout(), currentLayout)),
     applyTableCommandPlan(plan: TableCommandPlan): ExecResult {
       if (!plan.ok) {
         return { ok: false, code: plan.code, reason: plan.reason };
@@ -5700,6 +5694,8 @@ export function mountPaginatedSurface(
       trackedDate: revisionDateNow,
       decodePort: () => decodePort,
       actorId: () => collaborationSession?.identity.actorId,
+      historyGroup: () => commitHistoryGroup.value,
+      inFieldScope: fieldScope.run,
     }),
     ...createChartOps({
       session,
@@ -5711,20 +5707,8 @@ export function mountPaginatedSurface(
       actorId: () => collaborationSession?.identity.actorId,
     }),
 
-    // `preventScroll`: the pages layer is the WHOLE document tall, and focusing it scrolls
-    // it into view — to its top. The first click anywhere in a long document therefore
-    // threw the reader back to page 1 before the caret it had just placed could be seen.
-    // The caret is positioned from layout regardless, so nothing needs the browser's scroll.
-    focus: () => {
-      // An already-focused surface may have a newer native selection or active IME
-      // composition. A redundant focus request must not overwrite either with the model.
-      if (pagesLayer.ownerDocument.activeElement === pagesLayer) return;
-      pagesLayer.focus({ preventScroll: true });
-      // Returning from a toolbar input can place the browser caret at the document's
-      // start. Restore the saved model range before selectionchange adopts that caret
-      // and follows it into view (including when no formatting command was executed).
-      selectionSync.mirrorToDom(true);
-    },
+    // No browser scroll, and the model caret back in the DOM: see `focusSurfaceInPlace`.
+    focus: () => focusSurfaceInPlace(pagesLayer, () => selectionSync.mirrorToDom(true)),
     setTableInteractionLabel(resolver) {
       tableLabelState.resolve = resolver;
     },
@@ -5763,6 +5747,7 @@ export function mountPaginatedSurface(
         pagesLayer.removeEventListener('paste', onPaste as EventListener);
         pagesLayer.removeEventListener('compositionstart', onCompositionStart);
         inputMethod.repair.destroy();
+        lockFeedback.dispose();
         pagesLayer.removeEventListener('compositionend', onCompositionEnd);
         viewportBinding?.destroy();
         hostListeners.clear();
@@ -5995,15 +5980,16 @@ export function mountPaginatedSurface(
     surface,
     () => (partOfNodeId(session, selection.head.paragraphId) ?? session.part()).root
   );
+  const lockFeedback = createLockedDeletionFeedback(container, () => translate, surface);
   const onKeyDown = (event: KeyboardEvent): void => {
-    selectionSync.noteKeyDown(event);
+    const inputMethodKey = selectionSync.noteKeyDown(event);
     directionChord.keydown(event);
-    if (legacyDropdownInteraction?.keydown(event)) return;
+    if (legacyDropdownInteraction?.keydown(event) || inputMethodKey) return;
     // The browser may have moved its caret without delivering the queued `selectionchange`
     // yet. Close that window before a command resolves its TreeDocOp from model selection.
     if (!event.defaultPrevented) selectionSync.adoptBeforeInput();
     if (legacyCheckboxInteraction?.keydown(event) || textFormInteraction?.keydown(event)) return;
-    dispatchKeyDown(event);
+    lockFeedback.around(event, () => dispatchKeyDown(event));
   };
   const { onCopy, onCut, onPaste } = createClipboardHandlers(surface);
   const inputMethod = createInputMethodLane({
@@ -6032,7 +6018,7 @@ export function mountPaginatedSurface(
   });
   const onBeforeInput = (event: InputEvent): void => {
     selectionSync.adoptBeforeInput();
-    dispatchBeforeInput(event);
+    lockFeedback.around(event, () => dispatchBeforeInput(event));
     if (!selectionSync.isComposing()) inputMethod.repair.watch(event);
   };
 
@@ -6052,9 +6038,10 @@ export function mountPaginatedSurface(
       flushLayout,
     }),
   });
-  const { onDrawingPointerGesture, onDrawingKeyGesture } = createDrawingGestures({
+  const { onDrawingPointerGesture, onDrawingKeyGesture, ...drawingKeys } = createDrawingGestures({
     surface,
     textbox: () => textboxEditing,
+    composing: () => selectionSync.isComposing(),
     intent: () => drawingIntent,
     setIntent: (intent) => setDrawingIntent(intent, true),
     behindDrawingAt: (x, y) => pointer?.behindDrawingAt(x, y) ?? null,
@@ -6139,11 +6126,11 @@ export function mountPaginatedSurface(
       },
       cellSelection: () => cellSelection,
       setCellSelection: (next) => setCellSelection(next),
-      // `preventScroll`: the pages layer is the WHOLE document tall, and focusing it scrolls
-      // it into view — to its top. The first click anywhere in a long document therefore
-      // threw the reader back to page 1 before the caret it had just placed could be seen.
-      // The caret is positioned from layout regardless, so nothing needs the browser's scroll.
-      focus: () => pagesLayer.focus({ preventScroll: true }),
+      // No browser scroll (see `focusPagesLayerInPlace`): the caret is positioned from layout.
+      // A dropped range is written back, because not every press sets a selection.
+      focus: () => {
+        if (focusPagesLayerInPlace(pagesLayer)) selectionSync.mirrorToDom(true);
+      },
       // An armed format painter paints the selection the gesture just produced. Word's
       // gesture exactly: arm, then drag over the text that should take the formatting.
       onSelectionSettled: () => formatPainter.applyIfArmed(),

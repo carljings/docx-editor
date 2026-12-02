@@ -11,6 +11,7 @@
 // DOM-free. The break-time wrap synthesis follows the published records: a drawing the display
 // mode resolves away publishes no record, so it reserves no line top and carves no hole.
 
+import { layoutBoxBottomBelowExtentTop, layoutBoxSize } from './turned-float-layout.ts';
 import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
 import {
   anchoredDrawingAtomsInParagraph,
@@ -22,7 +23,7 @@ import {
 import { wrapsText } from './anchor-content-top.ts';
 import type { DrawingProjection } from '../store/package/drawing-projection.ts';
 import type { BodyAnchorFrameBase } from './body-flow-helpers.ts';
-import { placedTextboxProjection } from './drawing-exclusion.ts';
+import { textSizedProjection } from './textbox-placement.ts';
 import type { TextboxStoryLayouter } from './inline-textbox-flow.ts';
 import { revisionMarkupHidesDrawing } from './revision-markup-projection.ts';
 import {
@@ -142,7 +143,7 @@ function ownPageFitAnchors(paragraph: OoxmlNode, scope: OwnAnchorScope): readonl
       revisionMarkupHidesDrawing(atom.revisions, displayMode, revisionAuthorFilter)
     )
       continue;
-    const projection = placedTextboxProjection(atom.projection, scope.layoutTextboxStory);
+    const projection = textSizedProjection(atom.projection, scope.layoutTextboxStory);
     anchors.push({ start, frame, projection });
   }
   return anchors;
@@ -160,9 +161,16 @@ export interface OwnAnchorPageFit {
    * Placement already moved up every object that can end at the margin
    * (`wrappedParagraphAnchorBottomTop`), so a crossing object cannot end there without rising
    * above its line: the line moves to the next page, and an object that still crosses the
-   * margin there ends the page.
+   * margin there ends the page. `opening` is the space and top border between `lineY` and
+   * the line's text, which a first line's frame starts above: the line still ends below them.
    */
-  crosses(line: AnchorLine, lastLine: boolean, paragraphY: () => number, lineY: number): boolean;
+  crosses(
+    line: AnchorLine,
+    lastLine: boolean,
+    paragraphY: () => number,
+    lineY: number,
+    opening?: number
+  ): boolean;
 }
 
 /** The page-fit test for one body paragraph, in modern modes only. */
@@ -176,7 +184,7 @@ export function createOwnAnchorPageFit(
   const anchors = ownPageFitAnchors(paragraph, scope);
   if (anchors.length === 0) return { crosses: () => false };
   return {
-    crosses(line, lastLine, paragraphY, lineY) {
+    crosses(line, lastLine, paragraphY, lineY, opening = 0) {
       if (!anchors.some((anchor) => onLine(anchor.start, line, lastLine))) return false;
       const frameBase = scope.frameBase();
       if (frameBase.wrappedParagraphAnchorBottom !== 'margin') return false;
@@ -188,13 +196,15 @@ export function createOwnAnchorPageFit(
         const resolved = resolveAnchoredDrawingPosition(anchor.projection, {
           ...frameBase,
           paragraphBox: box(top),
-          anchorLineBox: box(lineY),
+          anchorLineBox: { ...box(lineY), height: line.height + opening },
           anchorCharacterX: x,
           columnBox: box(top),
           cellBox: null,
           layoutInCell: false,
         });
-        const bottom = resolved.y + measureInlineDrawing(anchor.projection).height;
+        const bottom =
+          resolved.y +
+          layoutBoxBottomBelowExtentTop(anchor.projection, measureInlineDrawing(anchor.projection));
         if (!resolved.layoutFallback && bottom > frameBase.contentHeight + BOTTOM_TOLERANCE)
           return true;
       }
@@ -206,9 +216,10 @@ export function createOwnAnchorPageFit(
 /**
  * The paragraph's lines with each line's height raised to the room its own objects need below
  * its top, for `w:keepNext` pricing. A line fits with an object of height `h` when the object
- * ends above the margin where it is, or when `h` fits below the line top (the object then moves
- * up). `opening` gives the space and top border above the first line, which a paragraph-relative
- * offset counts from. Modern modes only (`modern`); other modes return the lines unchanged.
+ * ends above the margin where it is, or when `h` fits below the line's bottom (the object then
+ * moves up, and starts at or below that bottom). `opening` gives the space and top border above
+ * the first line, which a paragraph-relative offset counts from. Modern modes only (`modern`);
+ * other modes return the lines unchanged.
  */
 export function linesWithOwnAnchorNeeds<T extends AnchorLine>(
   paragraph: OoxmlNode,
@@ -228,8 +239,18 @@ export function linesWithOwnAnchorNeeds<T extends AnchorLine>(
       const offset = vertical.align === null ? (vertical.offsetEmu ?? 0) / 12_700 : 0;
       // A first-line frame starts at the paragraph top, above the opening space and border.
       const belowLine = anchor.frame === 'line' && index > 0 ? offset : offset - lineTop;
-      const height = measureInlineDrawing(anchor.projection).height;
-      need = Math.max(need, Math.min(height, belowLine + height));
+      // A float lays out by its box: the turned box for a turned float, about the extent
+      // centre. The offset places the extent top, and the box ends below it by
+      // `layoutBoxBottomBelowExtentTop`, as the page fit above reads it.
+      const extent = measureInlineDrawing(anchor.projection);
+      const boxHeight = layoutBoxSize(anchor.projection, extent).height;
+      // An aligned position aligns the box itself (`layoutBoxEdge`), so it ends one box
+      // height below its top.
+      const bottom =
+        vertical.align === null
+          ? layoutBoxBottomBelowExtentTop(anchor.projection, extent)
+          : boxHeight;
+      need = Math.max(need, Math.min(line.height + boxHeight, belowLine + bottom));
     }
     return need === line.height ? line : { ...line, height: need };
   });

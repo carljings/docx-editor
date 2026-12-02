@@ -23,6 +23,7 @@ import { headerTopMarginOrigin } from './header-footer-drawing-origin.ts';
 //
 
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
+import { mapNoteAreaBoxes } from './note-area-boxes.ts';
 import type { OoxmlNode, OoxmlPart } from '@docx-editor.dev/core/store';
 import { stableHash } from '../store/comparators/canonical.ts';
 import { canonicalOoxmlFingerprint } from '../store/package/ooxml-tree.ts';
@@ -79,6 +80,12 @@ import { withoutFloatingTableZones } from './table-float-overlap.ts';
 import { placeHeaderPageFrame, readHeaderPageFrame } from './header-page-frame.ts';
 import { layoutStoryWithTextFrames } from './story-text-frames.ts';
 import { createBoundedContextCache } from './bounded-context-cache.ts';
+import {
+  pageContextOnSide,
+  storyHoldsPositionedContent,
+  type HeaderFooterLayoutPageContext,
+  type HeaderFooterPageContext,
+} from './hf-page-context.ts';
 
 /**
  * How many times a footer grows upward when text wrapped beside a page-framed table runs past
@@ -116,28 +123,7 @@ const HF_PAGE_CONTEXTS_PER_PAGE = 3;
 /** The adaptive bound's ceiling, so a hostile page count cannot size the cache. */
 const MAX_ADAPTIVE_HF_PAGE_CONTEXT_ENTRIES = 4096;
 
-/** Page geometry for header/footer anchored frame resolution (story-relative layout space). */
-export interface HeaderFooterPageContext {
-  readonly pageNumber: number;
-  readonly pageWidth: number;
-  readonly pageHeight: number;
-  readonly marginLeft: number;
-  readonly marginRight: number;
-  readonly marginTop: number;
-  readonly marginBottom: number;
-  /** `w:pgMar/@w:header` for a header, `@w:footer` for a footer: the story edge's distance. */
-  readonly storyDistance?: number;
-}
-
-/** Per-sheet geometry needed to resolve header/footer anchors before wrap and clipping. */
-export interface HeaderFooterLayoutPageContext extends FieldPageContext {
-  /** Effective content-box inset after this page's header/footer reserves are applied. */
-  readonly contentInsetTop?: number;
-  /** Effective bottom content-box inset after footer reserve. */
-  readonly contentInsetBottom?: number;
-  /** Story-box top measured from the physical sheet top. */
-  readonly storyTop?: number;
-}
+export type { HeaderFooterLayoutPageContext, HeaderFooterPageContext } from './hf-page-context.ts';
 
 export interface HeaderFooterStoryLayout {
   readonly partName: string;
@@ -174,6 +160,8 @@ export interface HeaderFooterStoryLayout {
   readonly pageFieldNeeds: StoryPageFieldNeeds;
   /** Anchored drawings owned by this story, in story-relative coordinates. */
   readonly anchoredDrawings?: readonly AnchoredDrawingRecord[];
+  /** The story holds a text frame or a floating table (`storyHoldsPositionedContent`). */
+  readonly positionedContent?: true;
   /**
    * Re-layout this story under page-field and optional attached-page geometry context.
    *
@@ -269,7 +257,7 @@ export function layoutHeaderFooterStory(
   inlineDrawingLayout?: import('./drawing-layout.ts').InlineDrawingLayoutContext,
   drawingTokenForParagraph?: (paragraph: import('@docx-editor.dev/core/store').OoxmlNode) => string,
   drawingLayoutToken?: string,
-  hfPageContext?: HeaderFooterPageContext,
+  sectionPageContext?: HeaderFooterPageContext,
   documentProperties?: import('@docx-editor.dev/core/store').DocumentProperties,
   inputs?: HeaderFooterStoryInputs
 ): HeaderFooterStoryLayout {
@@ -278,6 +266,7 @@ export function layoutHeaderFooterStory(
   const revisionAuthorFilter = inputs?.revisionAuthorFilter;
   const pageFrame = readHeaderPageFrame(part);
   const positionedFrames = readPositionedHeaderFrames(part);
+  const positionedContent = storyHoldsPositionedContent(part, styleCascade) || undefined;
   const detected = detectStoryPageFields(part.root);
   // An `inside`/`outside` frame moves with the sheet's parity, so the story needs a page
   // context even when no page field is detected in it.
@@ -290,7 +279,8 @@ export function layoutHeaderFooterStory(
   // did not, so the paragraph a tracked mark merges away kept its own line, and a paragraph a
   // revision removed entirely kept a blank one. The cache is namespaced by mode below.
   const blocks = storyBlocks(part, displayMode, revisionAuthorFilter);
-  const floatingSplit = splitFloatingStoryTables(blocks);
+  const tableReads = { contentWidth, styleCascade, displayMode, inputs };
+  const floatingSplit = splitFloatingStoryTables(blocks, tableReads);
   // The story's own list-item map, resolved once per layout of this occurrence.
   //
   // Never continuing the body's counters. Header and footer stories share one count, so the
@@ -318,9 +308,11 @@ export function layoutHeaderFooterStory(
       storyNeedsPageFields(needs) ||
       positionedFrames ||
       inlineDrawingLayout ||
-      ctx?.characterStyleValues
+      ctx?.characterStyleValues ||
+      (positionedContent && ctx?.marginLeft !== undefined)
         ? ctx
         : undefined;
+    const hfPageContext = pageContextOnSide(sectionPageContext, effectiveCtx);
     const pageNumber = effectiveCtx?.pageNumber ?? hfPageContext?.pageNumber ?? 1;
     const topMarginOrigin = headerTopMarginOrigin(part, effectiveCtx, hfPageContext);
     const anchorPageToken =
@@ -336,6 +328,9 @@ export function layoutHeaderFooterStory(
         : '') +
       fieldPageContextToken(effectiveCtx, needs) +
       (inlineDrawingLayout ? `|pn:${pageNumber}|tm:${topMarginOrigin ?? ''}` : '') +
+      (effectiveCtx?.marginLeft !== undefined
+        ? `|sm:${effectiveCtx.marginLeft},${effectiveCtx.marginRight}`
+        : '') +
       anchorPageToken +
       (effectiveCtx?.characterStyleValues
         ? `|cs:${characterStyleValuesToken(effectiveCtx.characterStyleValues)}`
@@ -394,14 +389,14 @@ export function layoutHeaderFooterStory(
         marginLeft,
         marginRight,
         marginBottom,
-        // ON PURPOSE, unlike the body story: the established page/bottomMargin
-        // frames keep the AUTHORED margin here. `hfAnchorOnPageSheet` re-bases page-frame
-        // axes by subtracting `verticalFrameOrigin`, so this value cancels exactly. The
-        // vertical margin frame above carries the effective content-box geometry separately.
+        // ON PURPOSE, unlike the body: the AUTHORED margin. A record in page-content coordinates
+        // carries its negation as `verticalPageTop`, so consumers place it from the page box.
+        // The margin frame and the top band height carry the effective geometry.
         contentInsetTop: marginTop,
         contentInsetBottom: marginBottom,
         contentWidth,
         topMarginFrameOrigin: topMarginOrigin,
+        topMarginBandHeight: effectiveCtx?.contentInsetTop,
         ...(verticalMarginFrame ? { verticalMarginFrame } : {}),
         contentHeight: hfContentHeight,
         contentBandHeight: hfContentHeight,
@@ -457,7 +452,7 @@ export function layoutHeaderFooterStory(
       : undefined;
 
     let exclusionZones: readonly ExclusionZone[] = Object.freeze([]);
-    // The zones of the story's own floating tables, which every flow pass wraps around.
+    // Zones every flow pass wraps around: the story's floating tables, or its frames' bands.
     let tableZones: readonly ExclusionZone[] = Object.freeze([]);
     let flow!: { readonly blocks: BlockFragmentRecord[]; readonly bottom: number };
     let plainStory = false;
@@ -492,6 +487,7 @@ export function layoutHeaderFooterStory(
       ...(inputs?.projectLink ? { projectLink: inputs.projectLink } : {}),
       ...(inputs?.projectFieldLink ? { projectFieldLink: inputs.projectFieldLink } : {}),
       showFieldCodes: inputs?.showFieldCodes,
+      tocLinkStyleRanges: undefined, // TOC detection reads the body only.
       ...(inputs?.projectionTokenForParagraph
         ? { projectionTokenForParagraph: inputs.projectionTokenForParagraph }
         : {}),
@@ -500,8 +496,7 @@ export function layoutHeaderFooterStory(
         : {}),
       ...(tableZones.length > 0 ? { pageExclusionZones: () => exclusionZones } : {}),
     });
-    // Before mode 15 Word runs header and footer text outside tables under their own logos;
-    // the cells read it through `CellAnchorScope.anchorsWrapText`.
+    // Before mode 15, header and footer anchors wrap text; cells read it via `anchorsWrapText`.
     const anchorsWrapText = hasCompatibilityRule(
       inputs?.compatibilityMode,
       'headerFooterAnchorsWrapText'
@@ -723,11 +718,15 @@ export function layoutHeaderFooterStory(
     // Text-anchored frames that no fixed lane describes take their place beside the story.
     if (plainStory && flow === unframed && storyFramesAdmitted !== false) {
       if (effectiveCtx && storyFramesAdmitted === undefined) layoutOnce(undefined);
+      const footer = part.root.localName === 'ftr';
       const placed = layoutStoryWithTextFrames(
         flowBlocks,
-        (source) => (flowStory(source, 0), flow),
-        (paragraphs, width) => flowBlocksInBox(paragraphs, 0, width, 0, 0, plainDeps()),
-        { contentWidth, ...hfPageContext },
+        {
+          story: (source, zones = []) => ((tableZones = zones), flowStory(source, 0), flow),
+          frame: (paragraphs, width) => flowBlocksInBox(paragraphs, 0, width, 0, 0, plainDeps()),
+          styles: styleCascade,
+        },
+        { contentWidth, ...hfPageContext, footer, wrapZones: () => exclusionZones },
         (framed) => (flow = framed),
         effectiveCtx !== undefined && storyFramesAdmitted === true
       );
@@ -744,10 +743,12 @@ export function layoutHeaderFooterStory(
       ...(pendingAnchoredDrawings.length > 0
         ? { anchoredDrawings: sortStoryDrawingsForPaint(pendingAnchoredDrawings) }
         : {}),
+      ...(positionedContent ? { positionedContent } : {}),
       withPageContext: (next) => {
         if (
           !storyNeedsPageFields(needs) &&
           !positionedFrames &&
+          !(positionedContent && next.marginLeft !== undefined) &&
           !story.anchoredDrawings?.length &&
           !next.characterStyleValues &&
           !effectiveCtx?.characterStyleValues
@@ -814,23 +815,7 @@ export function remapPage(page: PageRecord, globalIndex: number, sheetY: number)
   const shiftNoteArea = (
     area: import('./semantic-records.ts').NoteAreaRecord | undefined
   ): import('./semantic-records.ts').NoteAreaRecord | undefined => {
-    if (!area) return undefined;
-    return {
-      ...area,
-      box: shiftBox(area.box),
-      ...(area.separator
-        ? { separator: { ...area.separator, box: shiftBox(area.separator.box) } }
-        : {}),
-      ...(area.continuationNotice
-        ? {
-            continuationNotice: {
-              ...area.continuationNotice,
-              box: shiftBox(area.continuationNotice.box),
-            },
-          }
-        : {}),
-      notes: area.notes.map((note) => ({ ...note, box: shiftBox(note.box) })),
-    };
+    return area ? mapNoteAreaBoxes(area, shiftBox) : undefined;
   };
   const header = shiftFurniture(page.header);
   const footer = shiftFurniture(page.footer);

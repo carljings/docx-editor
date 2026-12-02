@@ -6,11 +6,13 @@
 import {
   EMPTY_TAB_STOPS,
   nextTabDestination,
+  tabStopPastPen,
   type ResolvedTabStops,
   type TabStop,
 } from './paragraph-tabs.ts';
 import type { ResolvedListItem } from './list-resolve.ts';
 import { displayText, type ResolvedRunStyle } from './run-style.ts';
+import { lineBoxMetrics, textEffectLineBox } from './run-text-effect-extent.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 
 /** The marker as it paints: `w:caps` draws it in capitals, so it measures in capitals too. */
@@ -40,7 +42,13 @@ export function listSuffixSpaceWidth(style: ResolvedRunStyle): number {
 /** The ascent of the marker glyphs as they paint, or 0 for an empty or hidden marker. */
 export function listMarkerAscent(item: ResolvedListItem, measurer: TextMeasurer): number {
   if (item.markerText.length === 0 || item.markerStyle.hidden) return 0;
-  return measurer.lineMetrics(item.markerStyle, listMarkerDisplayText(item)).baseline;
+  return lineBoxMetrics(measurer, item.markerStyle, listMarkerDisplayText(item)).baseline;
+}
+
+/** The part of {@link listMarkerAscent} that is room for the marker's text effects, or 0. */
+export function listMarkerEffectRoom(item: ResolvedListItem): number {
+  if (item.markerText.length === 0 || item.markerStyle.hidden) return 0;
+  return textEffectLineBox({ height: 0, baseline: 0 }, item.markerStyle).baseline;
 }
 
 /**
@@ -102,11 +110,12 @@ function markerSlotX(item: ResolvedListItem, markerWidth: number): number {
 }
 
 /**
- * The first authored stop strictly past `x` that a numbering suffix may use. Legacy `num`
- * stops count; the implied hanging-indent stop and the default interval do not.
+ * The first authored stop past `x`, within the pen tolerance, that a numbering suffix may
+ * use. Legacy `num` stops count; the implied hanging-indent stop and the default interval do
+ * not.
  */
 function firstNumberingStopPast(tabStops: ResolvedTabStops, x: number): TabStop | undefined {
-  return tabStops.stops.find((stop) => !stop.implied && stop.positionPt > x);
+  return tabStops.stops.find((stop) => !stop.implied && tabStopPastPen(stop.positionPt, x));
 }
 
 /**

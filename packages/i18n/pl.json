@@ -176,7 +176,9 @@
     "decrease": "Zmniejsz rozmiar czcionki",
     "increase": "Zwiększ rozmiar czcionki",
     "label": "Rozmiar czcionki",
-    "listLabel": "Rozmiary czcionek"
+    "listLabel": "Rozmiary czcionek",
+    "decreaseShortcut": "Zmniejsz rozmiar czcionki (Ctrl+Shift+<)",
+    "increaseShortcut": "Zwiększ rozmiar czcionki (Ctrl+Shift+>)"
   },
   "zoom": {
     "ariaLabel": "Powiększenie: {label}",
@@ -277,6 +279,16 @@
         "b5": "B5 (6,93\" × 9,84\")",
         "executive": "Executive (7,25\" × 10,5\")"
       },
+      "pageSizeNames": {
+        "letter": "Letter",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})",
       "applyTo": "Zastosuj do",
       "applyToDocument": "Cały dokument",
       "applyToSection": "Ta sekcja"
@@ -386,7 +398,9 @@
       "tabRemove": "Wyczyść",
       "tabStops": "Tabulatory",
       "tabPositionLabel": "{position} cal",
+      "tabPositionLabelCm": "{position} cm",
       "tabRemoveAt": "Wyczyść tabulator na pozycji {position} cali",
+      "tabRemoveAtCm": "Wyczyść tabulator na pozycji {position} cm",
       "refused": "Nie można tutaj zastosować tych wartości.",
       "tabMixed": "Zaznaczone akapity mają różne tabulatory.",
       "mixed": "Mieszane",
@@ -423,6 +437,10 @@
       "oneCell": "Podziel na co najmniej dwie komórki",
       "submit": "Podziel"
     }
+  },
+  "units": {
+    "inch": "cal",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "Nieznany",
@@ -667,7 +685,8 @@
     "rightIndent": "Wcięcie z prawej",
     "topMargin": "Margines górny",
     "bottomMargin": "Margines dolny",
-    "hangingIndent": "Wysunięcie"
+    "hangingIndent": "Wysunięcie",
+    "tabStop": "Tabulator: {alignment}, {position}"
   },
   "loading": {
     "label": "Ładowanie"
@@ -894,6 +913,7 @@
     "scopeDocument": "Cały dokument",
     "scopeSection": "Ta sekcja",
     "previewFallback": "Przypis dolny",
+    "openHint": "Kliknij dwukrotnie, aby otworzyć",
     "chromeAriaLabel": "Edycja przypisu",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "Przypis dolny",
@@ -1091,13 +1111,51 @@
     "linkedTextBoxPaste": "Nie można wkleić tekstu do połączonego pola tekstowego. Umieść kursor w tekście, aby wkleić.",
     "textBoxPicturePaste": "Pole tekstowe przyjmuje tylko tekst. Wklej bez formatowania, aby wkleić sam tekst.",
     "shapePasteText": "Ten kształt nie zawiera tekstu, do którego można wkleić. Umieść kursor w tekście, aby wkleić.",
-    "textBoxPaste": "Tekstu w tym polu tekstowym nie można edytować. Umieść kursor w tekście, aby wkleić."
+    "textBoxPaste": "Tekstu w tym polu tekstowym nie można edytować. Umieść kursor w tekście, aby wkleić.",
+    "equationMatrix": "Nie można edytować tej macierzy w formacie liniowym, ponieważ jej ustawienia wyrównania, odstępów lub symboli zastępczych nie mają postaci liniowej.",
+    "equationMatrixCell": "Nie można edytować tej macierzy w formacie liniowym, ponieważ komórka zawiera tekst, taki jak & lub @, albo nawias bez pary.",
+    "equationMatrixDelimiter": "Ogranicznik można edytować w formacie liniowym tylko jako jedną parę nawiasów wokół macierzy, bez innych ustawień ogranicznika.",
+    "equationMatrixFence": "Tych znaków ograniczników nie można edytować w formacie liniowym. Wokół macierzy użyj (), [], || lub ‖‖.",
+    "equationMatrixNotationText": "Nie można edytować tego równania w formacie liniowym, ponieważ jego tekst zawiera ■( lub \\matrix(, co rozpoczyna macierz.",
+    "equationMatrixRagged": "Każdy wiersz macierzy musi mieć tyle samo komórek.",
+    "equationTooLarge": "To równanie jest za duże. Użyj mniej zagnieżdżonych lub powtórzonych części.",
+    "equationTextTooLong": "To równanie jest za długie. Użyj najwyżej 512 znaków.",
+    "equationMatrixTooLarge": "Macierz może mieć najwyżej 64 wiersze i 64 kolumny.",
+    "equationTooLargeToEdit": "To równanie jest za duże, aby edytować je w formacie liniowym.",
+    "imageTrackedReplace": "Tego obrazu nie można zastąpić w formie sugestii",
+    "pictureInsertFieldResult": "Nie można wstawić obrazu w wyniku pola. Umieść kursor poza polem.",
+    "pictureInsertForeign": "Obraz nie może się tu znaleźć wewnątrz sugestii innego autora. Przesuń kursor poza łącze lub kontrolkę zawartości.",
+    "pictureInsertRefused": "Nie można tu wstawić obrazu. Przesuń kursor.",
+    "pictureInvalid": "Obraz nie jest prawidłowym obrazem PNG, JPEG, GIF, BMP ani WebP.",
+    "previewInvalid": "Podgląd nie jest prawidłowym obrazem PNG, JPEG, GIF, BMP ani WebP.",
+    "trackedAuthor": "Tryb sugestii wymaga nazwy autora. Ustaw autora, aby sugerować zmiany.",
+    "tocReadOnly": "Spis treści jest generowany i nie można go edytować.",
+    "tocBlock": "To trafiłoby do spisu treści. Najpierw dodaj akapit po tym wierszu.",
+    "pictureInsertPosition": "Obraz nie może się tu znaleźć. Odsuń kursor od pola lub odwołania do przypisu.",
+    "pictureInsertTableCell": "Nie można wstawić obrazu wewnątrz tekstu w komórce tabeli. Przesuń kursor na początek lub koniec tekstu komórki.",
+    "editingModeChanged": "Tryb edycji się zmienił. Uruchom polecenie ponownie.",
+    "replaceFieldResult": "Tryb sugestii nie może zaproponować zastąpienia w wyniku pola.",
+    "replacePosition": "Tryb sugestii nie może zaproponować zastąpienia w tym miejscu.",
+    "replaceCrowded": "Tryb sugestii nie może zaproponować zastąpienia w tak dużym akapicie, z ponad 128 obrazami i obiektami lub zbyt dużą zawartością. Zastąp go w trybie edycji.",
+    "replaceNoPosition": "Ten obiekt nie ma własnej pozycji w tekście, więc tryb sugestii nie może zaproponować jego zastąpienia.",
+    "replacePictureControl": "Kontrolka zawartości obrazu zawiera jeden obraz, więc tryb sugestii nie może zaproponować zastąpienia.",
+    "objectOwner": "Obiekt w tej części nie może przyjąć nowej części danych.",
+    "objectTooLarge": "Znaczniki tego obiektu są zbyt duże lub zbyt głęboko zagnieżdżone, aby je przepisać.",
+    "replaceUnresolved": "Ten obiekt odwołuje się do zewnętrznej lub brakującej części, więc tryb sugestii nie może zaproponować jego kopii.",
+    "objectNoPartName": "Pakiet nie ma wolnej nazwy dla nowej części danych.",
+    "objectRelationships": "Nie można zapisać relacji części, która zawiera ten obiekt.",
+    "objectNoParts": "Ten obiekt nie ma podglądu i danych do zastąpienia.",
+    "objectTrackedDeletion": "Ten obiekt jest śledzonym usunięciem i nie można go zastąpić.",
+    "textComposing": "Trwa komponowanie tekstu. Spróbuj ponownie po jego zakończeniu.",
+    "objectMoveSource": "Ten obiekt jest źródłem śledzonego przeniesienia i nie można go zastąpić.",
+    "replaceMoveDestination": "Tryb sugestii nie może zaproponować zastąpienia wewnątrz śledzonego przeniesienia. Zastąp go w trybie edycji.",
+    "objectLinked": "Obiekt połączony zachowuje swój zewnętrzny cel i nie można go zastąpić."
   },
   "equationPopup": {
     "apply": "Zastosuj",
     "delete": "Usuń",
     "inputLabel": "Równanie w formacie liniowym",
-    "placeholder": "Wprowadź równanie",
+    "placeholder": "Wprowadź równanie, na przykład \\matrix(a&b@c&d)",
     "refused": "Nie można zastosować tego równania. Sprawdź składnię i spróbuj ponownie.",
     "title": "Edytuj równanie"
   },

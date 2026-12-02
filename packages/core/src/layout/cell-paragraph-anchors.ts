@@ -10,6 +10,7 @@
 // Near the page bottom (`cellAnchorPageFit`), a line whose object would end below the page
 // waits for the row's next page in modern modes; in legacy modes the row moves whole.
 
+import { layoutBoxBottomBelowExtentTop } from './turned-float-layout.ts';
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
 import { wrapsText } from './anchor-content-top.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
@@ -28,6 +29,7 @@ import {
   publishAnchoredDrawingsForParagraph,
 } from './drawing-layout.ts';
 import { revisionMarkupHidesDrawing } from './revision-markup-projection.ts';
+import { textSizedProjection } from './textbox-placement.ts';
 import {
   DEFAULT_REVISION_DISPLAY_MODE,
   projectedRevisions,
@@ -94,15 +96,21 @@ export function publishCellParagraphAnchors(
 }
 
 /**
- * A wrapping object its paragraph or line positions, and how far below that frame's top it
- * ends. `start` is its model offset in the paragraph; `revisions` decide whether a display mode
- * shows it.
+ * A wrapping object its paragraph or line positions, and how far below that frame's top its
+ * top sits. `start` is its model offset in the paragraph; `revisions` decide whether a display
+ * mode shows it.
  */
-interface ParagraphAnchorReach {
+interface ParagraphAnchorEntry {
+  readonly atomId: string;
   readonly projection: DrawingProjection;
   readonly start: number;
   readonly revisions: readonly RevisionAttribution[];
   readonly frame: 'paragraph' | 'line';
+  readonly offset: number;
+}
+
+/** A {@link ParagraphAnchorEntry} with how far below its frame's top the object ends. */
+interface ParagraphAnchorReach extends ParagraphAnchorEntry {
   readonly reach: number;
 }
 
@@ -111,15 +119,15 @@ interface ParagraphAnchorReach {
  * hold no object, so the walk runs once per paragraph. The entries hold for every display
  * mode; the caller filters them by revision.
  */
-const reachByParagraph = new WeakMap<OoxmlElement, readonly ParagraphAnchorReach[]>();
+const entriesByParagraph = new WeakMap<OoxmlElement, readonly ParagraphAnchorEntry[]>();
 
-function paragraphAnchorReaches(
+function paragraphAnchorEntries(
   paragraph: OoxmlElement,
   drawingLayout: NonNullable<TableFlowDeps['inlineDrawingLayout']>
-): readonly ParagraphAnchorReach[] {
-  const cached = reachByParagraph.get(paragraph);
+): readonly ParagraphAnchorEntry[] {
+  const cached = entriesByParagraph.get(paragraph);
   if (cached) return cached;
-  const reaches: ParagraphAnchorReach[] = [];
+  const entries: ParagraphAnchorEntry[] = [];
   const atoms = anchoredDrawingAtomsInParagraph(paragraph, drawingLayout);
   const offsets = atoms.length > 0 ? drawingModelOffsetsInParagraph(paragraph) : null;
   for (const atom of atoms) {
@@ -137,14 +145,36 @@ function paragraphAnchorReaches(
     const start = offsets?.get(atom.atomId);
     if (offset === null || start === undefined) continue;
     const frame = vertical.relativeFrom;
-    const height = measureInlineDrawing(projection).height;
     // A negative paragraph offset stops at the cell top; a line offset counts from its line.
-    const reach = (frame === 'paragraph' ? Math.max(0, offset) : offset) + height;
-    reaches.push({ projection, start, revisions: atom.revisions, frame, reach });
+    const top = frame === 'paragraph' ? Math.max(0, offset) : offset;
+    entries.push({
+      atomId: atom.atomId,
+      projection,
+      start,
+      revisions: atom.revisions,
+      frame,
+      offset: top,
+    });
   }
-  const frozen = Object.freeze(reaches);
-  reachByParagraph.set(paragraph, frozen);
+  const frozen = Object.freeze(entries);
+  entriesByParagraph.set(paragraph, frozen);
   return frozen;
+}
+
+/**
+ * The entry with its reach. A text box or drawing group that fits its text (`a:spAutoFit`,
+ * CT_TextShapeAutofit, ECMA-376 Part 1, 21.1.2.1.4) reaches to its fitted bottom, not to its
+ * saved `wp:extent` (CT_PositiveSize2D, 20.4.2.7), so the cell grows only to hold the box as
+ * it is drawn.
+ */
+function withReach(entry: ParagraphAnchorEntry, deps: TableFlowDeps): ParagraphAnchorReach {
+  // The cache outlives a settings edit, which keeps the paragraph node but can change how a
+  // turned object lays out. The current drawing context holds that, so read the projection again.
+  const current = deps.inlineDrawingLayout?.projectionForAtom?.(entry.atomId) ?? entry.projection;
+  const projection = textSizedProjection(current, deps.hostedStory?.layoutTextboxStoryFor);
+  // A turned object ends at the bottom of its turned box (`turned-float-layout.ts`).
+  const reach = layoutBoxBottomBelowExtentTop(projection, measureInlineDrawing(projection));
+  return { ...entry, projection: current, reach: entry.offset + reach };
 }
 
 /**
@@ -180,12 +210,14 @@ function visibleInCellReaches(
 ): readonly ParagraphAnchorReach[] {
   if (!deps.inlineDrawingLayout) return [];
   const displayMode = deps.displayMode ?? DEFAULT_REVISION_DISPLAY_MODE;
-  return paragraphAnchorReaches(paragraph, deps.inlineDrawingLayout).filter(
-    ({ projection, revisions }) =>
-      !revisionMarkupHidesDrawing(revisions, displayMode, deps.revisionAuthorFilter) &&
-      projectedRevisions(revisions, displayMode, deps.revisionAuthorFilter) !== null &&
-      anchorLaidOutInCell(projection, scope)
-  );
+  return paragraphAnchorEntries(paragraph, deps.inlineDrawingLayout)
+    .filter(
+      ({ projection, revisions }) =>
+        !revisionMarkupHidesDrawing(revisions, displayMode, deps.revisionAuthorFilter) &&
+        projectedRevisions(revisions, displayMode, deps.revisionAuthorFilter) !== null &&
+        anchorLaidOutInCell(projection, scope)
+    )
+    .map((entry) => withReach(entry, deps));
 }
 
 /**
@@ -207,7 +239,7 @@ export function cellAnchorPageFit(
   if (options?.inTableCell !== true || maxBottom === undefined || !Number.isFinite(maxBottom))
     return null;
   if (!deps.inlineDrawingLayout) return null;
-  if (paragraphAnchorReaches(paragraph, deps.inlineDrawingLayout).length === 0) return null;
+  if (paragraphAnchorEntries(paragraph, deps.inlineDrawingLayout).length === 0) return null;
   const modern = hasCompatibilityRule(deps.compatibilityMode, 'wrappedAnchorsEndAtBottomMargin');
   const reports =
     !modern &&

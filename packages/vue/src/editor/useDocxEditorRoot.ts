@@ -6,10 +6,12 @@ import type {
   ContentLockPolicy,
   FontShapingOptions,
   LockedControlNavigation,
+  MeasurementUnit,
 } from '@docx-editor.dev/core/editor';
 import { formControlTranslateKey } from './form-control-translate';
 import { warnFieldResultsChanged } from './field-results-warning';
 import { warnContentLockPolicyChanged } from './content-lock-policy-warning';
+import { warnFieldDateChanged } from './field-date-warning';
 import { warnLockedControlNavigationChanged } from './locked-control-navigation-warning';
 import {
   UnsupportedElementRegistryContext,
@@ -39,6 +41,7 @@ import type {
 } from '@docx-editor.dev/core/contracts/editor';
 import {
   createDocxEditor,
+  defaultMeasurementUnit,
   defaultTableLabel,
   resolveZoomMode,
   resolveRevisionMarkup,
@@ -60,6 +63,7 @@ import {
   type ReviewRailRegistry,
 } from './context';
 import { deferredTick } from './deferred-notifier';
+import { MeasurementUnitContext } from './measurement-unit-context';
 import type { DocxEditorChildren } from '../docx-editor-children';
 import { createNavigationLayoutStore, navigationLayoutKey } from './navigation/navigation-layout';
 import {
@@ -83,6 +87,14 @@ export interface DocxEditorRootProps {
    * For UI translations, wrap Root and its chrome in LocaleProvider with an i18n catalog.
    */
   locale?: string;
+  /**
+   * The unit the chrome shows lengths in: the Paragraph, Page Setup, and header and footer
+   * distance fields, and the rulers when they have no `unit` of their own. Omitted, it follows
+   * `locale`, else the `_lang` of the catalog from `LocaleProvider`: inches for `en-US`, a bare
+   * `en`, or neither, and centimeters for most others (see `defaultMeasurementUnit`). Display
+   * only: the document and dialog field values stay in twips. Changes apply without a remount.
+   */
+  measurementUnit?: MeasurementUnit;
   /** Live drawing and form-control labels. Defaults to the active catalogue. */
   translate?: (key: string, params?: Record<string, string | number>) => string;
   /** Construction-time capability modules. Later array changes need a remount. */
@@ -108,6 +120,16 @@ export interface DocxEditorRootProps {
    * with a collaboration module.
    */
   fieldResults?: FieldResultsMode;
+  /**
+   * Show DATE and TIME fields that have a `\@` date-time picture at this moment, in its local time.
+   * The saved document keeps the saved results. Print and PDF export from the File menu pass the
+   * date to the PDF handler as `ChromeExportView.fieldDate`. Absent (the default), fields show
+   * their saved results. Read once, when the editor is created: a later
+   * change to a different time is ignored, with a development warning. A new `Date` with the same
+   * time does nothing. Refused with a `TypeError` when it is not a valid `Date`, or with
+   * `fieldResults: 'editable'`.
+   */
+  fieldDate?: Date;
   /**
    * Opt-in relaxation of content-control locks. With `allowFormattingInLockedContent: true`,
    * readers can format `contentLocked` and `sdtContentLocked` controls while their text stays
@@ -178,6 +200,8 @@ export function useDocxEditorRootOwner(
   const editorRef = shallowRef<DocxEditorInstance | null>(null);
   /** The `fieldResults` the current instance was created with. */
   let createdFieldResults: DocxEditorRootProps['fieldResults'];
+  /** The `fieldDate` the current instance was created with. */
+  let createdFieldDate: DocxEditorRootProps['fieldDate'];
   /** The `contentLockPolicy` the current instance was created with. */
   let createdContentLockPolicy: DocxEditorRootProps['contentLockPolicy'];
   /** The `lockedControlNavigation` the current instance was created with. */
@@ -198,6 +222,20 @@ export function useDocxEditorRootOwner(
   provide(RevisionStyleRegistryContext, revisionStyleRegistry);
 
   const translation = useTranslation();
+  // The catalog language stands in for a missing `locale`, so `i18n={de}` alone shows
+  // centimeters in German number format. A stray unit from plain JavaScript falls back too.
+  provide(
+    MeasurementUnitContext,
+    computed(() => {
+      const { measurementUnit, locale } = toValue(props);
+      const lengthLocale = locale ?? translation.lang;
+      const unit =
+        measurementUnit === 'inch' || measurementUnit === 'cm'
+          ? measurementUnit
+          : defaultMeasurementUnit(lengthLocale);
+      return { unit, locale: lengthLocale };
+    })
+  );
   const translateResolver = computed(() => {
     translation.catalogue.value;
     const custom = toValue(props).translate;
@@ -305,6 +343,7 @@ export function useDocxEditorRootOwner(
     destroyEditor();
     const p = toValue(props);
     createdFieldResults = p.fieldResults;
+    createdFieldDate = p.fieldDate;
     createdContentLockPolicy = p.contentLockPolicy;
     createdLockedControlNavigation = p.lockedControlNavigation;
     createdFonts = p.fonts;
@@ -319,6 +358,7 @@ export function useDocxEditorRootOwner(
       ...(p.revisionMarkup !== undefined ? { revisionMarkup: p.revisionMarkup } : {}),
       ...(p.reviewDisplayMode !== undefined ? { reviewDisplayMode: p.reviewDisplayMode } : {}),
       ...(p.fieldResults !== undefined ? { fieldResults: p.fieldResults } : {}),
+      ...(p.fieldDate !== undefined ? { fieldDate: p.fieldDate } : {}),
       ...(p.contentLockPolicy !== undefined ? { contentLockPolicy: p.contentLockPolicy } : {}),
       ...(p.lockedControlNavigation !== undefined
         ? { lockedControlNavigation: p.lockedControlNavigation }
@@ -492,6 +532,15 @@ export function useDocxEditorRootOwner(
     () => [editorRef.value, toValue(props).fieldResults] as const,
     ([editor, fieldResults]) => {
       if (editor) warnFieldResultsChanged(createdFieldResults, fieldResults);
+    },
+    { flush: 'post' }
+  );
+
+  // Compared by time, so an inline `new Date(...)` re-created on each render does not warn.
+  watch(
+    () => [editorRef.value, toValue(props).fieldDate] as const,
+    ([editor, fieldDate]) => {
+      if (editor) warnFieldDateChanged(createdFieldDate, fieldDate);
     },
     { flush: 'post' }
   );

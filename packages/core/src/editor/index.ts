@@ -131,6 +131,8 @@ export {
   type RulerTick,
   type RulerUnit,
 } from './ruler-ticks.ts';
+// Display units for lengths in the chrome; every export is public.
+export * from './measurement-unit.ts';
 export {
   dragIndent,
   handlePosition,
@@ -165,6 +167,7 @@ export {
   type ToolbarCommandState,
 } from './toolbar-commands.ts';
 export { editorCommandKey } from './command-key.ts';
+export { FONT_SIZE_PRESETS_PT } from '../store/package/font-size-steps.ts';
 export {
   arrangeToolbarGroups,
   collapseOrder,
@@ -231,7 +234,6 @@ export {
   type TableChromeSlotId,
   type TableInteractionLabelKey,
 } from './table-chrome.ts';
-
 export {
   CHROME_GROUPS,
   CHROME_MENUS,
@@ -386,6 +388,8 @@ export {
   type SelectedDrawingOverlayTarget,
 } from './docx-editor-images.ts';
 export { selectedDrawingOverlayTargetOf } from './drawing-overlay-target.ts';
+export { leaveDrawingByOverlayKey, overlayTakesPageKeys } from './drawing-overlay-keys.ts';
+export type { DrawingOverlayKeyOutcome, DrawingOverlayKeys } from './drawing-overlay-keys.ts';
 export { historyShortcutOf, type HistoryShortcutKeys } from './history-shortcut.ts';
 export * from './clipboard-exports.ts';
 export { surfaceExtent, type SurfaceExtent } from './surface-pages.ts';
@@ -398,6 +402,8 @@ export { surfaceExtent, type SurfaceExtent } from './surface-pages.ts';
 export {
   AUTO_ZOOM_MODE,
   FIT_WIDTH_ZOOM_MODE,
+  fitBelowCap,
+  fitZoomFloor,
   ZOOM_MAX,
   ZOOM_MIN,
   resolveZoomMode,
@@ -405,6 +411,7 @@ export {
   reviewPaneEntitledZoom,
   sameZoomMode,
 } from './zoom-fit.ts';
+export { isComposingKeyEvent } from './input-method-keys.ts';
 export {
   editorInstanceScope,
   hasOpenNestedPopup,
@@ -415,12 +422,7 @@ export {
   type PopupEscapeOptions,
   type PopupFocusLeaveOptions,
 } from './popup-escape.ts';
-export {
-  focusMenuItemForKey,
-  listenForMenuDismiss,
-  noteMenuScopeOf,
-  type MenuDismissOptions,
-} from './note-context-menu.ts';
+export * from './note-chrome-exports.ts';
 export {
   computeImageResizeResult,
   createImageOverlayScrollPort,
@@ -432,6 +434,7 @@ export {
   resizePreservesAspect,
   surfacePaintScale,
   finalizeImageOverlayInteraction,
+  shownImagePosition,
   type AnchorFrameOrigin,
   type ImageResizeResult,
   type FinalizedImageOverlayInteraction,
@@ -478,13 +481,25 @@ export {
   type ImageResourceLimits,
 } from '../store/runtime/limits.ts';
 export type { HyperlinkOps, SurfaceHyperlink } from './surface-hyperlinks.ts';
-export type { SurfaceInsertImageInput } from './surface-image-ops.ts';
+export type { SurfaceInsertImageInput, SurfaceInsertImagePoint } from './surface-image-ops.ts';
 export {
   equationAtPosition,
+  equationExpressionRefusal,
   type EquationActivation,
   type EquationOps,
   type SurfaceEquation,
 } from './surface-equations.ts';
+// `SurfaceEquation.expression` and `EquationOps.applyEquation` take the store's expression.
+export type {
+  EquationBoxEdges,
+  EquationBoxStrikes,
+  EquationControlSource,
+  EquationExpression,
+  EquationExpressionRejection,
+  EquationMatrixColumnGroup,
+  EquationMatrixSpacing,
+  EquationRunShading,
+} from '@docx-editor.dev/core/store';
 export type { HyperlinkActivation, SurfaceNavigation } from './surface-navigation.ts';
 // The types an adapter needs to CALL the surface, re-exported from the composition root.
 // Adapters may depend on this package and not on the layout lane, so a host reaching into
@@ -525,28 +540,7 @@ export type {
   ParagraphFormatRead,
   ParagraphFormatUpdate,
 } from './paragraph-dialog-types.ts';
-export {
-  twipsToInches,
-  formatInches,
-  inchesToTwips,
-  type TabAlignment,
-  type TabLeaderName,
-  TAB_ALIGNMENT_LABELS,
-  type SpecialIndent,
-  specialOf,
-  signedFirstLineOf,
-  type ParagraphDialogFields,
-  seedFields,
-  type ParagraphDialogMixed,
-  type ParagraphFlagKey,
-  NO_MIXED_FIELDS,
-  mixedFieldsOf,
-  sameTabStops,
-  changedFields,
-  alignmentAfterDirectionChange,
-  withTabStop,
-  trapTabWithin,
-} from './paragraph-dialog-fields.ts';
+export * from './paragraph-dialog-exports.ts';
 export {
   SPLIT_CELL_FALLBACK_MAX,
   initialSplitCellCounts,
@@ -572,29 +566,24 @@ export {
   isoDateOf,
   parseIsoDate,
   shiftMonth,
-} from './content-control-calendar.ts';
-export type {
-  CalendarDay,
-  CalendarMonth,
-  CalendarMonthOptions,
-} from './content-control-calendar.ts';
-
-export {
   calendarDateForKey,
   calendarDateText,
   calendarDateFromText,
+  calendarMonthNames,
+  type CalendarDay,
+  type CalendarMonth,
+  type CalendarMonthOptions,
 } from './content-control-calendar.ts';
+
 export {
   positionContentControlPopup,
   observeContentControlPopup,
   contentControlPopupKeyDown,
+  contentControlPopupOpener,
 } from './content-control-popup-behavior.ts';
 export { createContentControlListNavigation } from './content-control-list-navigation.ts';
 export type { ContentControlListNavigation } from './content-control-list-navigation.ts';
 
-export { calendarMonthNames } from './content-control-calendar.ts';
-
-export { contentControlPopupOpener } from './content-control-popup-behavior.ts';
 export { CONTENT_CONTROL_PICTURE_ACCEPT } from './content-control-picture-widget.ts';
 
 export {
@@ -952,6 +941,18 @@ export {
   type PaneSectionIds,
 } from './pane-sections.ts';
 export type { SurfaceChartOps } from './surface-chart-ops.ts';
+export type {
+  SurfaceEmbeddedObjectOps,
+  SurfaceEmbeddedObjectReplacement,
+  SurfaceReplacementOptions,
+} from './surface-embedded-object-ops.ts';
+export type {
+  EmbeddedObjectLanes,
+  EmbeddedObjectReplacement,
+  TrackedPictureReplacement,
+} from '../store/store/tree-package-embedded-objects.ts';
+export type { ImageTransactOptions } from '../store/store/tree-package-images.ts';
+export type { ImageByteCommand } from '../contracts/embedded-object.ts';
 export type {
   ChartCopySource,
   ChartIntentResult,

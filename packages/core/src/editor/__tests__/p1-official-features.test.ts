@@ -77,7 +77,7 @@ describe('P1 Chinese official numbering', () => {
     expect(formatNumFmt('chineseCountingThousand', 20)).toBe('二十');
     expect(formatNumFmt('chineseCountingThousand', 21)).toBe('二十一');
     expect(formatNumFmt('chineseCountingThousand', 100)).toBe('一百');
-    expect(formatNumFmt('chineseCountingThousand', 101)).toBe('一百零一');
+    expect(formatNumFmt('chineseCountingThousand', 101)).toBe('一百〇一');
     expect(formatNumFmt('chineseLegalSimplified', 10)).toBe('壹拾');
   });
 

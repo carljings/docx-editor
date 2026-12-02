@@ -136,7 +136,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Type with your operating system input method, including in empty paragraphs and beside inline pictures. Committed text supports undo, collaboration, and saving. Candidate-window placement depends on the browser and operating system.',
+      'Type with your operating system input method, including in empty paragraphs, beside inline pictures, and in right-to-left text. Committed text supports undo, collaboration, and saving. Candidate-window placement depends on the browser and operating system.',
   },
   {
     id: 'text.format-painter',
@@ -169,7 +169,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Choose fonts and sizes from the picker, or configure custom, packaged, and Google Fonts sources. Accurate line wrapping requires font files; substitute fonts can change line breaks. Fonts can load in the background, but export waits for them.',
+      'Choose fonts and sizes, or configure custom, packaged, and Google Fonts sources. Growing or shrinking a selection steps each run from its own size. Accurate wrapping needs font files, and export waits for fonts that load in the background.',
     docsLink: '/docs/2.x/guides/fonts',
   },
   {
@@ -181,7 +181,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'The editor loads embedded fonts without configuration or network requests and uses them to measure text. Saving preserves the font files, but you cannot embed additional fonts. Bold text gets a synthesized bold when the embedded bold slot holds a regular face.',
+      'The editor loads embedded fonts without configuration or network requests and uses them to measure text. Saving preserves the font files, but you cannot embed additional fonts. A style that the file does not embed draws as a synthesized style of the nearest embedded face.',
   },
   {
     id: 'text.color',
@@ -192,7 +192,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Apply RGB colors or document theme colors to text. Saving preserves theme references so colors can follow the document theme.',
+      'Apply RGB colors or document theme colors to text. Saving preserves theme references so colors can follow the document theme. Automatic text paints white on a dark shading or shape fill and black on a light one.',
   },
   {
     id: 'text.highlight',
@@ -238,7 +238,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Solid, opaque RGB text outlines display. Other outlines, shadows, embossing, and emphasis marks remain saved but do not display. The editor has no text-effect controls.',
+      'Solid, opaque RGB text outlines display, and lines keep the height that shadows and glows need. Shadows, glows, other outlines, embossing, and emphasis marks remain saved but do not display. The editor has no text-effect controls.',
   },
   {
     id: 'text.fit-text',
@@ -271,7 +271,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'View inline and display equations, and edit supported fractions, radicals, scripts, and operators through the equation popover. Unsupported equations show text instead, and edits that cannot preserve their properties are unavailable. Saving preserves unedited equation markup.',
+      'View inline and display equations, including matrices. Edit fractions, radicals, scripts, operators, and default matrices in the equation popover, and other structures through the expression API. Unsupported equations show text, and the popover disables edits that cannot keep their properties.',
   },
   {
     id: 'text.symbols',
@@ -341,7 +341,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set keep-with-next, keep-lines, widow control, and page-break-before options in the Paragraph dialog. These settings control paragraph and table placement across pages. Explicit page breaks and section boundaries end keep-with-next groups.',
+      'Set keep-with-next, keep-lines, widow control, and page-break-before options in the Paragraph dialog. A final table row can keep the first body paragraph on its page. Explicit page breaks and section boundaries end keep-with-next groups.',
   },
   {
     id: 'paragraphs.indentation',
@@ -363,7 +363,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Apply document paragraph styles, including custom styles with numbering and indents. Enter starts the next paragraph with the following style specified by the current style. You cannot define styles through the editor controls.',
+      'Apply document paragraph styles, including custom styles with numbering and indents, and Enter applies the following style. Unstyled paragraphs use the default paragraph style, or the style named Normal when none is marked default. You cannot define styles through the editor controls.',
   },
   {
     id: 'paragraphs.borders',
@@ -421,7 +421,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/toolbar#create-and-continue-lists',
     notes:
-      'Create bulleted lists, continue existing lists, and change levels with Tab or the indent controls. Switching between bullets and numbers preserves item indents. List changes support tracked changes.',
+      'Create bulleted lists, continue existing lists, and change levels with Tab or the indent controls. Switching between bullets and numbers preserves item indents, and list changes support tracked changes. Symbol and Wingdings bullets use Unicode fallbacks without the font.',
   },
   {
     id: 'lists.numbered',
@@ -433,7 +433,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/toolbar#create-and-continue-lists',
     notes:
-      'Create numbered lists with decimal, Roman numeral, letter, and supported script-specific formats. Unsupported script-specific formats use decimal numbers. Document settings control marker spacing and indents.',
+      'Create numbered lists in decimal, Roman, letter, East Asian, Thai, Hindi, Russian, Vietnamese, and enclosed-digit formats. Custom formats such as 001, 002, 003 show zero-padded numbers, and other custom formats show decimal numbers. Document settings control marker spacing and indents.',
   },
   {
     id: 'lists.custom-numbering',
@@ -479,7 +479,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Insert tables and edit cell text with fixed or automatic column widths. Document settings and compatibility modes control widths, indents, alignment, and cell spacing. A table that ends the document keeps an empty paragraph below it for the caret.',
+      'Insert a table at the caret, which can split a paragraph, and edit cell text with fixed or automatic column widths. Document settings and compatibility modes control widths, indents, alignment, and cell spacing. A table that ends the document keeps an empty paragraph below it for the caret.',
   },
   {
     id: 'tables.rtl',
@@ -556,7 +556,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Table styles control borders, cell shading, and text formatting, including header rows and banding. Conditional cell margins and whole-table conditional shading do not apply. The editor has no table-style picker.',
+      'Table styles control borders, cell shading, cell margins, vertical alignment, and text formatting, including header rows and banding. Whole-table conditional shading does not apply. The editor has no table-style picker.',
   },
   {
     id: 'tables.floating',
@@ -592,7 +592,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      "Both adapters insert, paste, move, and resize inline PNG, JPEG, and GIF images within the active editing region. A pasted image file goes before a selected drawing's anchor. Drops show a destination caret, explain blocked positions, scroll near viewport edges, and accept image bytes from custom handlers.",
+      'Both adapters insert, paste, move, and resize inline PNG, JPEG, and GIF images within the active editing region. Arrow keys leave a selected inline image, typing leaves it selected, and a paste replaces it. Drops show a destination caret, explain blocked positions, scroll near viewport edges, and accept image bytes from custom handlers.',
   },
   {
     id: 'images.anchored',
@@ -604,7 +604,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Both adapters support dragging, resizing, and nine text wrap modes for floating images. Text follows the saved wrap distances and image positions. Compatibility settings can change wrapping and page placement.',
+      'Both adapters support dragging, resizing, and nine text wrap modes for floating images. Text follows saved wrap distances, positions, and quarter turns; wrapping objects stay inside the page width. Compatibility settings can change wrapping and page placement.',
   },
   {
     id: 'images.bmp-webp',
@@ -663,7 +663,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'premium',
     notes:
-      'Suggesting mode tracks image insertion and deletion; review actions require the EigenPal Pro License. Image property edits apply directly without tracked changes, and suggesting mode refuses picture replacement. Opening and saving existing image revisions require no review module.',
+      'Suggesting mode tracks image insertion, deletion, and replacement; review actions require the EigenPal Pro License. Property edits apply directly, and existing image revisions open and save without a review module.',
   },
   {
     id: 'images.textboxes',
@@ -687,7 +687,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Preset and supported custom shapes and groups display with fills, outlines, outer shadows, rotation, and flips. You can set solid fills, outline colors, widths, dashes, and text wrap, and move or delete shapes. Resizing, rotation, shape text, gradients, and patterns are read-only, and some rotated or flipped groups show placeholders.',
+      'Supported shapes and groups display with fills, outlines, outer shadows, rotation, and flips; you can restyle, move, and delete them. Resizing, rotation, shape text, gradients, and patterns are read-only. A group leaves out an unsupported member, or shows a placeholder when no member displays.',
   },
   {
     id: 'images.legacy-vml',
@@ -815,7 +815,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Page breaks, paragraph rules, fonts, and section settings determine pagination. You can insert manual page breaks and display their formatting marks. Manual page breaks inside table cells stay saved but do not start new pages.',
+      'You can insert manual page breaks and display their formatting marks. A larger break font cannot enlarge a standalone break whose paragraph mark stays on the same page. Manual page breaks inside table cells stay saved but do not start new pages.',
   },
   {
     id: 'layout.sections',
@@ -1025,7 +1025,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Insert, edit, and remove links with the toolbar, context menu, or Ctrl+K and Cmd+K. Links open only after user action and permit http, https, mailto, tel, and ftp targets. Field-based links work but remain read-only in the link panel.',
+      'Removing a link preserves other character styles and direct formatting. Links open only after user action and permit http, https, mailto, tel, and ftp targets. Field-based links remain read-only in the link panel.',
   },
   {
     id: 'fields.bookmarks',
@@ -1048,7 +1048,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Page fields calculate page numbers and totals in the body, headers, and footers. Supported number formats follow section settings or field switches. Unsupported switches keep saved results, and wider calculated values do not move following text.',
+      'Page fields, and `=` formulas with arithmetic over them, calculate page numbers and totals in the body, headers, and footers. Supported number formats follow section settings or field switches. Unsupported switches and formula terms keep saved results, and wider values do not move following text.',
   },
   {
     id: 'fields.toc',
@@ -1059,7 +1059,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Insert a table of contents and refresh its entries or page numbers from headings and entry fields. Generated entries provide read-only navigation links. Unsupported source switches prevent refresh, and suggesting mode prevents removal.',
+      'Insert a table of contents at the caret, and refresh its entries or page numbers from headings and entry fields. Generated entries are read-only links, and refresh preserves your edits after the end mark. Unsupported source switches prevent refresh, and suggesting mode prevents removal.',
   },
   {
     id: 'fields.cross-references',
@@ -1106,7 +1106,19 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'Header STYLEREF fields display text from supported character or paragraph styles by name. Unsupported switches and missing matches keep saved results. References in the body and footers also keep saved results.',
+      'Header STYLEREF fields display the text of a style match by name, or the list number of a paragraph-style match. Unsupported switches and missing matches keep saved results. Body and footer references also keep saved results.',
+    docsLink: '/docs/2.x/guides/fields',
+  },
+  {
+    id: 'fields.advance',
+    name: 'ADVANCE text offsets',
+    category: 'fields',
+    editing: 'none',
+    rendering: 'partial',
+    roundTrip: 'full',
+    tier: 'community',
+    notes:
+      'ADVANCE fields move the text after them on the same line: down, up, left, right, or to a column position. The move ends at the line end, or on the next line for a field that ends its line. Moves past the line end, values above 1,584 points, and vertical page positions do not apply.',
     docsLink: '/docs/2.x/guides/fields',
   },
   {
@@ -1118,7 +1130,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'Most fields display saved results without recalculation; supported symbol and metadata fields display their values. You can enable editing for selected field results outside collaboration. The editor never executes macros or external field instructions.',
+      'Insert MERGEFIELD through the editing API and supply its cached result. DATE and TIME can display a host-supplied date. Selected field results support editing outside collaboration, and external instructions and macros stay inactive.',
     docsLink: '/docs/2.x/guides/fields',
   },
   {
@@ -1154,7 +1166,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Find, create, fill, and remove content controls through the interface or API. Typing and pasting preserve partially selected ending prompts. Locks, data bindings, temporary controls, and multi-paragraph block controls restrict supported edits.',
+      'Find, create, fill, and remove controls through the interface or API. Clearing an unlocked inline text control restores its prompt when tracking is off. Locks, data bindings, temporary controls, and multi-paragraph block controls restrict edits.',
     docsLink: '/docs/2.x/guides/content-controls',
   },
   {
@@ -1229,12 +1241,12 @@ export const wordFeatures: WordFeature[] = [
     id: 'structure.ole',
     name: 'OLE & embedded objects',
     category: 'structure',
-    editing: 'none',
+    editing: 'partial',
     rendering: 'partial',
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'The editor preserves embedded objects and shows supported preview pictures as read-only content. It never executes, loads, or updates embedded objects. Linked objects show no preview, and clipboard operations refuse object content.',
+      'The editor shows supported object previews and never runs object content. The API lists and reads embedded objects, and replaces one as one undo step. Linked objects stay read-only, and clipboard operations refuse object content.',
   },
   {
     id: 'structure.protection',

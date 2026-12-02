@@ -252,6 +252,7 @@ const SNAPSHOT_FIELDS = {
   tocContext: 'compared',
   image: 'compared',
   chart: 'compared',
+  embeddedObject: 'compared',
   page: 'compared',
   canUndo: 'compared',
   canRedo: 'compared',
@@ -270,6 +271,8 @@ const SNAPSHOT_FIELDS = {
   lastRejection: 'compared',
   fontSubstitutions: 'compared',
   formatPainter: 'compared',
+  // Reference-stable in `createActiveNoteRead` while the note and its mark hold.
+  activeNote: 'compared',
 } as const satisfies Record<keyof EditorSnapshot, 'compared'>;
 
 const SNAPSHOT_KEYS = Object.keys(SNAPSHOT_FIELDS) as readonly (keyof EditorSnapshot)[];

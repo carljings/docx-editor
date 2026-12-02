@@ -33,6 +33,13 @@ import {
 } from '@docx-editor.dev/core/store';
 import { readFlag } from './table-row-properties.ts';
 import { readTableFloatPosition, type TableFloatPosition } from './table-float-properties.ts';
+import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
+import {
+  floatFrameIndentPt,
+  floatStackLeader,
+  withFrameIndent,
+  withStackFrameIndent,
+} from './table-float-frame.ts';
 export type {
   TableFloatAnchor,
   TableFloatPosition,
@@ -74,15 +81,22 @@ import {
   CELL_PAD,
   DEFAULT_CELL_MARGINS,
   MAX_CELL_MARGIN_PT,
+  OMITTED_CELL_MARGINS,
   mergeMargins,
+  mergeTableMargins,
   readMarginSides,
   type CellMarginsPt,
+  type StatedMarginSides,
 } from './table-cell-margins.ts';
 import { type CellVerticalAlign } from './table-cell-vertical-align.ts';
 import { tableRowIsHeader } from './table-row-header-style.ts';
+import { withMergedHeaderRows } from './table-header-merged-rows.ts';
 import { uniformRowCellSpacingPt } from './table-row-cell-spacing.ts';
 import { modernSharedPercentWidth, resolveTableWidthPlacement } from './table-width-placement.ts';
-import { legacyFixedTableContentOffset } from './legacy-fixed-table-content.ts';
+import {
+  legacyConditionalLeadingShiftPt,
+  legacyFixedTableContentOffset,
+} from './legacy-fixed-table-content.ts';
 import { withLegacyRowPlacement } from './legacy-row-placement.ts';
 import { withLegacyTableSideRules } from './legacy-table-side-rules.ts';
 import {
@@ -111,6 +125,7 @@ export {
   mergeMargins,
   readMarginSides,
   type CellMarginsPt,
+  type StatedMarginSides,
 };
 
 export {
@@ -135,7 +150,7 @@ export const MAX_TABLE_NESTING = 16;
 export const MAX_TABLE_ROW_HEIGHT_PT = 31_680 / 20;
 
 /**
- * `w:trPr/w:trHeight` (17.4.81) resolved for layout. Points leave the reader already —
+ * `w:trPr/w:trHeight` (17.4.80) resolved for layout. Points leave the reader already —
  * twips convert once here, matching every other table geometry boundary.
  *
  * Word quirk (matches Form025U and Word's UI export): a present `@w:val` with an omitted
@@ -158,7 +173,7 @@ export type TableRowHeight =
 const MAX_CELL_CONDITION_SETS = 256;
 const cellStyleFormattingMemos = new WeakMap<object, Map<string, TableCellStyleFormatting>>();
 
-/** `w:tblPr/w:jc` (17.4.29, ST_JcTable): where the table sits within the text column. */
+/** `w:tblPr/w:jc` (17.4.28, ST_JcTable): where the table sits within the text column. */
 export type TableAlignment = 'left' | 'center' | 'right';
 
 /**
@@ -211,6 +226,8 @@ export interface SemanticTableCell {
   readonly vMergeContinue: boolean;
   /** This cell starts a vertical merge that the next row continues. */
   readonly headsVerticalMerge?: true;
+  /** `w:vMerge w:val="restart"`, authored, whether or not the next row continues it. */
+  readonly restartsVerticalMerge?: true;
   /** `w:hideMark` excludes the end-of-cell glyph from row sizing. */
   readonly hideEndMark?: boolean;
   /** `w:noWrap`: autofit never narrows the cell's column below its preferred width. */
@@ -270,7 +287,11 @@ export interface SemanticTableRow {
   readonly revisionDate?: string;
   /** The row insertion a resolved view kept the row through; see the fragment record. */
   readonly changeSites?: readonly RevisionAttribution[];
-  /** `w:trPr/w:tblHeader` — the row repeats atop each page the table continues onto. */
+  /**
+   * The row is in the leading header group, which repeats atop each page the table continues
+   * onto: a `w:trPr/w:tblHeader` row (17.4.49), or a body row that a vertical merge from one
+   * of those rows covers (`table-header-merged-rows.ts`).
+   */
   readonly isHeader: boolean;
   /**
    * `w:trPr/w:cantSplit` — the row must stay on one page. When no page can hold it, the
@@ -283,10 +304,15 @@ export interface SemanticTableRow {
   /** The table's fill (its style, `w:tblPr`, then this row's `w:tblPrEx`) in spaced gaps. */
   readonly spacingShading?: TableSpacingShading;
   /** How far a spaced table's frame moves this row's cells in (`table-spacing-frame.ts`). */
-  readonly spacingFrame?: TableSpacingFrame; /** `w:tblPrEx/w:jc` (17.4.61, 17.4.28): the row's own alignment. */
+  readonly spacingFrame?: TableSpacingFrame; /** `w:tblPrEx/w:jc` (17.4.60, 17.4.26): the row's own alignment. */
   readonly alignment?: TableAlignment;
   /** Derived, never serialized: how far a legacy table moves this row right of its grid. */
   readonly xShiftPt?: number;
+  /**
+   * How far the row's conditional formats widen the left cell margin past the margin without
+   * them (`w:tblStylePr/w:tcPr/w:tcMar`, 17.7.6.8), in points. Absent when they do not.
+   */
+  readonly conditionalLeadingMarginPt?: number;
 }
 
 /**
@@ -321,6 +347,12 @@ export interface SemanticTableStructure {
    */
   readonly legacyContentOffsetPt?: number;
   /**
+   * Derived, never serialized: how far a legacy table that keeps its outer edge on the text
+   * edge moves its grid out for a conditional left cell margin
+   * (`legacyConditionalLeadingShiftPt`). It does not depend on the column widths.
+   */
+  readonly legacyConditionalShiftPt?: number;
+  /**
    * Derived, never serialized: the outer side rule an automatic-width mode-15 AutoFit table
    * keeps inside its container, so its grid settles that much narrower than the room.
    */
@@ -345,13 +377,24 @@ export interface SemanticTableStructure {
    * pulls into the leading margin; never negative on a nested table.
    */
   readonly indentPt: number;
-  /** `w:tblPr/w:jc` (17.4.29) — where the table sits in the text column. */
+  /** `w:tblPr/w:jc` (17.4.28) — where the table sits in the text column. */
   readonly alignment: TableAlignment;
   /**
    * `w:tblPr/w:tblpPr` (17.4.57) — present when the table is positioned against an anchor
-   * box. Placement then comes from {@link tableFloatOriginX} rather than `w:jc`/`w:tblInd`.
+   * box. Placement then comes from {@link tableFloatOriginX} rather than `w:jc`/`w:tblInd`;
+   * before compatibility mode 15 the indent is part of the positioning frame
+   * (`floatFrameIndentPt`).
    */
   readonly float?: TableFloatPosition;
+  /**
+   * Derived, never serialized: how far a floating table starts after the left edge of its
+   * positioning frame (`table-float-frame.ts`). A top-level table has the same value on
+   * `float.frameIndentPt`, and placement reads it there. This field exists for a table in a
+   * cell, whose structure has no `float` because the cell flow places it.
+   *
+   * @internal
+   */
+  readonly floatFrameIndentPt?: number;
   /**
    * `w:tblCellSpacing` (17.4.45) in points: the space on each side of every cell. Cells sit
    * twice this apart and from the table edge; the gaps come out of the table width, and each
@@ -371,6 +414,9 @@ export interface SemanticTableStructure {
   readonly defaultMargins: CellMarginsPt;
 }
 
+const hasFrameRule = (mode: number | undefined) =>
+  hasCompatibilityRule(mode, 'floatingTableIndentFrame');
+
 /**
  * Read one typed table node into a bounded structure, or null when the node is not a
  * typed table or sits beyond the nesting ceiling.
@@ -389,7 +435,7 @@ export function readTableStructure(
   /** The table is a top-level table of a text box story. */
   textBox = false
 ): SemanticTableStructure | null {
-  const base = cachedTableStructure(
+  const own = cachedTableStructure(
     table,
     {
       contentWidthPt,
@@ -412,6 +458,27 @@ export function readTableStructure(
         textBox
       )
   );
+  // A later table of a stack of floating tables takes the frame indent of the first one
+  // (`table-float-frame.ts`). The first table's structure is read on each call, not kept
+  // with this table's, so an edit of the first table shows here.
+  const leader = own && hasFrameRule(compatibilityMode) ? floatStackLeader(table) : undefined;
+  const base =
+    own && leader
+      ? withStackFrameIndent(
+          own,
+          readTableStructure(
+            leader,
+            contentWidthPt,
+            depth,
+            styleCascade,
+            displayMode,
+            authorFilter,
+            compatibilityMode,
+            undefined,
+            textBox
+          )?.floatFrameIndentPt ?? 0
+        )
+      : own;
   if (!autofit || !base || (base.layoutFixed && depth === 0)) return base;
   const context = { compatibilityMode, depth, contentWidthPt };
   const nested = nestedAutofitStructure(base, autofit, context);
@@ -538,13 +605,13 @@ function readTableRows(
   // familiar 108-twip inset belongs to the authored default table style, not
   // this application fallback. Styles, table properties and cells override
   // each side independently, including explicit zero.
-  let styleMargins: CellMarginsPt = { top: 0, right: 0.5, bottom: 0, left: 0.5 };
+  let styleMargins: CellMarginsPt = OMITTED_CELL_MARGINS;
   let styleBorders = EMPTY_TABLE_BORDER_BOX;
   for (const node of tableStyle.tablePropertyNodes) {
-    styleMargins = mergeMargins(styleMargins, readMarginSides(childNamed(node, 'tblCellMar')));
+    styleMargins = mergeTableMargins(styleMargins, readMarginSides(childNamed(node, 'tblCellMar')));
     styleBorders = mergeTableBorders(styleBorders, readTableBorders(node));
   }
-  const defaultMargins = mergeMargins(
+  const defaultMargins = mergeTableMargins(
     styleMargins,
     readMarginSides(tblPr && childNamed(tblPr, 'tblCellMar'))
   );
@@ -618,9 +685,9 @@ function readTableRows(
       plans[rowIndex]!.properties
     )
   );
-  // A continuation only continues a cell with `w:vMerge` in the row above (17.4.85). Below
+  // A continuation only continues a cell with `w:vMerge` in the row above (17.4.84). Below
   // an unmerged cell, or in the first row, it starts its own merge and paints its own content.
-  const rows = resolveTableRows(
+  const resolvedRows = resolveTableRows(
     {
       tableStyle,
       look,
@@ -639,6 +706,8 @@ function readTableRows(
     styleFormattingFor,
     tblPr
   );
+  // A merge from a `w:tblHeader` row (17.4.49) extends the header group through its last row.
+  const rows = withMergedHeaderRows(resolvedRows);
 
   const style = readStyleTableProperties(tableStyle.tablePropertyNodes, {
     indentPt: MAX_TABLE_INDENT_PT,
@@ -659,7 +728,8 @@ function readTableRows(
     tableAlignmentOf(tblPr, plans[0]?.node, compatibilityMode) ?? style.alignment ?? 'left';
   // A nested table's `w:tblpPr` positions it against its cell, not the page; the cell flow
   // places it (`cell-float-tables.ts`), so its structure is read as an in-flow table.
-  const float = depth === 0 ? (readTableFloatPosition(tblPr) ?? style.float) : undefined;
+  const authoredFloat = readTableFloatPosition(tblPr) ?? style.float;
+  const float = depth === 0 ? authoredFloat : undefined;
   const cellSpacingPt =
     preferredLengthPt(tblPr && childNamed(tblPr, 'tblCellSpacing'), MAX_CELL_MARGIN_PT) ??
     style.cellSpacingPt ??
@@ -772,6 +842,15 @@ function readTableRows(
       ? withLegacyTableSideRules(sideRules.rows)
       : sideRules.rows;
   const outerRuleOffsetPt = contentOffset ?? sideRules.outerRuleOffsetPt ?? placement.ruleShiftPt;
+  const conditionalShiftPt =
+    contentOffset === undefined
+      ? legacyConditionalLeadingShiftPt(
+          table,
+          tableStyle.tablePropertyNodes,
+          contentRows,
+          sideRuleShape
+        )
+      : 0;
   const autoOuterRulePt =
     contentOffset === undefined ? autoWidthOuterRulePt(contentRows, sideRuleShape) : 0;
   const shadedRows = withRowSpacingShading(
@@ -783,6 +862,17 @@ function readTableRows(
       cellSpacingPt,
     }
   );
+  // Before mode 15 the table indent is part of the float's positioning frame. The bound of a
+  // negative indent is the width of the columns as read here; a table that AutoFit widens
+  // later keeps this bound.
+  const frameIndentPt = authoredFloat
+    ? floatFrameIndentPt({
+        indentPt: readIndentPt,
+        tableWidthPt: columnWidthsPt.reduce((sum, column) => sum + column, 0),
+        bidiVisual,
+        compatibilityMode,
+      })
+    : 0;
   return withLegacyRowPlacement(
     {
       ...(bidiVisual ? { bidiVisual: true as const } : {}),
@@ -795,6 +885,7 @@ function readTableRows(
       ...(legacy?.trailingOuterEdge ? { legacyTrailingOuterEdge: true as const } : {}),
       ...(outerRuleOffsetPt === undefined ? {} : { outerRuleOffsetPt }),
       ...(contentOffset === undefined ? {} : { legacyContentOffsetPt: contentOffset }),
+      ...(conditionalShiftPt > 0 ? { legacyConditionalShiftPt: conditionalShiftPt } : {}),
       ...(autoOuterRulePt > 0 ? { autoOuterRulePt } : {}),
       ...(sideRules.holdsWhenWidened ? { sharedGridLinesHold: true as const } : {}),
       ...(placement.textBoxBidiShiftPt ? { textBoxBidiShiftPt: placement.textBoxBidiShiftPt } : {}),
@@ -804,7 +895,8 @@ function readTableRows(
       layoutFixed,
       indentPt,
       alignment: bidiVisual ? mirroredAlignment(alignment) : alignment,
-      ...(float ? { float } : {}),
+      ...(float ? { float: withFrameIndent(float, frameIndentPt) } : {}),
+      ...(frameIndentPt === 0 ? {} : { floatFrameIndentPt: frameIndentPt }),
       cellSpacingPt,
       tableBorders: visualBorders,
       defaultMargins: bidiVisual

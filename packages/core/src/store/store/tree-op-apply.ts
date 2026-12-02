@@ -1,4 +1,10 @@
 import { insertsBeforePrompt } from './tree-op-prompt-bias.ts';
+import {
+  fieldEdgeSide,
+  isolateFieldEdge,
+  rejoinDividedInsertions,
+  withFieldEdgesIsolated,
+} from './tree-op-field-edge.ts';
 import { withDisplayedHyphens } from '../package/hyphen-text.ts';
 import { withTailStyle } from './tree-op-paragraph-tail.ts';
 import { withInsertionHints } from './tree-op-text-splice-hints.ts';
@@ -42,7 +48,11 @@ import {
   MAX_INLINE_CONTAINER_DEPTH,
   W14_NAMESPACE_URI,
 } from '../package/ooxml-shared.ts';
-import { linearMathReplacementOmml } from '../package/omml-equation.ts';
+import {
+  equationExpressionReplacementOmml,
+  linearMathReplacementOmml,
+} from '../package/omml-equation.ts';
+import { alignEquationIds, outerNamespaceScope } from '../package/omml-align-ids.ts';
 import { equationsOfAtom, isOmmlDisplay } from '../package/omml-display.ts';
 import {
   WML_NAMESPACE_URI,
@@ -71,6 +81,7 @@ import { resolveRevisionOperation } from './tree-op-revisions.ts';
 import { applySetRevisionAttribution } from './revision-author-change.ts';
 import { applyInsertCommentMarker } from './tree-op-comments.ts';
 import { applyDeleteTracked } from './tree-op-tracked-delete.ts';
+import { withoutCharacterStyles } from './hyperlink-run-style.ts';
 import {
   applyInsertTracked,
   applyInsertTrackedElement,
@@ -186,6 +197,7 @@ import {
 } from './tree-op-toc.ts';
 import { applyRemoveToc } from './tree-op-toc-remove.ts';
 import { applyInsertTable } from './tree-op-insert-table.ts';
+import { applyBlockAtSplit } from './tree-op-block-split.ts';
 import { applyMoveTable } from './tree-op-move-table.ts';
 import { applyInsertParagraphBesideTable } from './tree-op-paragraph-beside-table.ts';
 import { applyReplaceStoryBlocks } from './tree-op-story-replace.ts';
@@ -212,7 +224,7 @@ import { applySplitTableCell } from './tree-op-table-split.ts';
 import { addressesMergedColumns, applyMergedColumnOp } from './tree-op-table-merged-columns.ts';
 import { contentControlAtCaret, validateTreeOp } from './tree-op-validate.ts';
 import { isDrawingTreeDocOp } from './tree-op-drawings.ts';
-import { applyInsertFragment } from './tree-op-fragment.ts';
+import { applyInsertFragment, withParentBindings } from './tree-op-fragment.ts';
 import { applyDrawingContentEdit } from './drawing-content-edit.ts';
 import { applyInsertBuildingBlock } from './building-block-insert.ts';
 import { applyBookmarkOp, isBookmarkTreeOp, withBookmarkEditRules } from './tree-op-bookmarks.ts';
@@ -220,6 +232,7 @@ import { healedTableProperties, tableIdOf } from './tree-op-table-heal.ts';
 import { closesAnOpenRange, opensARange, zeroLengthGoesToHead } from './tree-op-split-markers.ts';
 import {
   promptInsertionOffset,
+  promptRestoreTarget,
   restoreEmptiedPlaceholder,
 } from './content-control-prompt-restore.ts';
 
@@ -337,6 +350,9 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
   if (op.op === 'insertFragment') return applyInsertFragment(part, op, options);
   if (op.op === 'insertBuildingBlock') return applyInsertBuildingBlock(part, op, options);
   if (isBookmarkTreeOp(op)) return applyBookmarkOp(part, op, options);
+  if ((op.op === 'insertTable' || op.op === 'insertToc') && op.splitAt !== undefined) {
+    return applyBlockAtSplit(part, op, options, applyTreeOp);
+  }
   if (op.op === 'insertTable') return applyInsertTable(part, op, options);
   if (op.op === 'moveTable') return applyMoveTable(part, op, options);
   if (op.op === 'insertParagraphBesideTable')
@@ -355,7 +371,8 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
     return applyPartialHyperlink(part, op, options);
   }
   if (op.op === 'setHyperlinkTarget') return applySetHyperlinkTarget(part, op, options);
-  if (op.op === 'removeHyperlink') return applyRemoveHyperlink(part, op.linkId, options);
+  if (op.op === 'removeHyperlink')
+    return applyRemoveHyperlink(part, op.linkId, options, op.clearStyleIds);
   if (op.op === 'setMathEquation' || op.op === 'removeMathEquation') {
     const equation = findNode(part, op.equationId);
     if (!equation || equation.kind === 'textValue') {
@@ -389,11 +406,22 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
       return fromEdit(removeNode(part, target, options), effect);
     }
     // Default control properties of the replaced equation carry over to each new structure.
-    const generated = linearMathReplacementOmml(op.linear, createNodeIdAllocator(part), equation);
-    if (!generated.ok) return { ok: false, reason: 'invalid-property-value' };
-    // Retain the equation identity. An open popover and an undo record both address the
-    // complete math atom, while every internal OMML node receives a fresh part-scoped id.
-    const replacement = { ...generated.equation, id: equation.id };
+    const nextId = createNodeIdAllocator(part);
+    const generated =
+      op.expression !== undefined
+        ? equationExpressionReplacementOmml(op.expression, nextId, equation)
+        : linearMathReplacementOmml(op.linear, nextId, equation);
+    // A refusal names its `EquationExpressionRejection` or `LinearMathRejection` in `detail`.
+    if (!generated.ok) {
+      return { ok: false, reason: 'invalid-property-value', detail: generated.reason };
+    }
+    // Retain the equation identity: an open popover and an undo record both address the
+    // complete math atom. Inside it, unchanged content keeps its nodes, so a one-cell edit
+    // replaces only that cell's changed text (`omml-align-ids.ts`).
+    const replacement =
+      equation.kind === 'generic'
+        ? alignEquationIds(equation, generated.equation, outerNamespaceScope(part, equation.id))
+        : { ...generated.equation, id: equation.id };
     return fromEdit(replaceNode(part, equation.id, replacement, options), effect);
   }
   if (op.op === 'insertCommentMarker') {
@@ -513,7 +541,9 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
         nextId
       );
     case 'insertComplexField':
-      return applyInsertComplexField(part, paragraph, op, options);
+      return withFieldEdgesIsolated(part, paragraph, [op.offset], options, (p, para) =>
+        applyInsertComplexField(p, para, op, options)
+      );
     case 'insertPageField': {
       // ONE builder list per field, shared by the tracked and untracked arms — the same
       // rule the tab/break ops state, so suggesting mode cannot insert a different field
@@ -534,13 +564,18 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
     }
     case 'deleteText':
       if (op.revision) {
-        return applyDeleteTracked(part, paragraph, op.start, op.end, op.revision, options);
+        return applyDeleteTracked(part, paragraph, op.start, op.end, op.revision, options, op);
       }
       return applyDeleteText(part, paragraph, op.start, op.end, options);
+    // A field character sharing a run with text moves to a run of its own first.
     case 'insertHyperlink':
-      return applyInsertHyperlink(part, paragraph, op, options);
+      return withFieldEdgesIsolated(part, paragraph, [op.start, op.end], options, (p, para) =>
+        applyInsertHyperlink(p, para, op, options)
+      );
     case 'insertInlineContentControl':
-      return applyInsertInlineContentControl(part, paragraph, op, options);
+      return withFieldEdgesIsolated(part, paragraph, [op.offset], options, (p, para) =>
+        applyInsertInlineContentControl(p, para, op, options)
+      );
     case 'setParagraphMarkRevision': {
       // Taking your own proposed break back is a real join, not a second proposal.
       if (op.kind === 'del' && retractsOwnParagraphMark(paragraph, op.revision.author)) {
@@ -694,6 +729,22 @@ function applyInsertContent(
   inside?: string,
   bias?: 'left' | 'right'
 ): TreeOpResult {
+  // A field character in a wrapper with content on its far side moves to a copy of its own.
+  const isolated = inside === undefined ? isolateFieldEdge(part, paragraph, offset, options) : null;
+  if (isolated && isolated.part !== part) {
+    const written = applyInsertContent(
+      isolated.part,
+      isolated.paragraph,
+      offset,
+      builders,
+      options,
+      inside,
+      bias
+    );
+    return written.ok
+      ? { ...written, part: rejoinDividedInsertions(written.part, isolated.divided, options) }
+      : written;
+  }
   const control = contentControlAtCaret(part, paragraph, offset, offset, bias);
   if (control && isShowingPlaceholder(control)) {
     return applyPlaceholderReplace(part, control, builders, options);
@@ -1163,7 +1214,8 @@ function finishContentEdit(
   options?: EditOptions
 ): TreeOpResult {
   if (!result.ok || !control) return result;
-  if (!isTemporaryControl(control)) return restoreEmptiedPlaceholder(result, control.id, options);
+  if (!isTemporaryControl(control))
+    return restoreEmptiedPlaceholder(result, promptRestoreTarget(result.part, control.id), options);
   // Re-find: the control id is stable across the preceding content edit.
   const stillThere = findContentControl(result.part, control.id);
   if (!stillThere) return result;
@@ -1625,7 +1677,10 @@ function applyInsertHyperlink(
     if (childSegments.length === 0) {
       // Zero-length content takes the bucket its POSITION puts it in: a bookmark marker
       // inside the linked range belongs inside the link, one before it stays outside.
-      (cursor < op.start ? before : cursor < op.end ? inside : after).push(child);
+      // A field character at the link's start edge stays outside the link, so the link never
+      // holds one whose partner lies outside it (`tree-op-field-edge.ts`).
+      const edge = cursor === op.start && fieldEdgeSide(paragraph, op.start, child) !== null;
+      (cursor < op.start || edge ? before : cursor < op.end ? inside : after).push(child);
       continue;
     }
     const childStart = childSegments[0]!.start;
@@ -1720,7 +1775,8 @@ function applyInsertInlineContentControl(
     if (childSegments.length === 0) {
       // Zero-length content takes the bucket its POSITION puts it in, exactly
       // as the hyperlink divide treats markers.
-      (cursor < op.offset ? before : after).push(child);
+      const out = cursor < op.offset || fieldEdgeSide(paragraph, op.offset, child) === 'before';
+      (out ? before : after).push(child);
       continue;
     }
     const childStart = childSegments[0]!.start;
@@ -1934,7 +1990,7 @@ function applyPartialHyperlink(
       impact: 'paragraph-local',
     });
   return op.op === 'removeHyperlink'
-    ? applyRemoveHyperlink(split.part, selected.id, options)
+    ? applyRemoveHyperlink(split.part, selected.id, options, op.clearStyleIds)
     : applySetHyperlinkTarget(split.part, { ...op, linkId: selected.id }, options);
 }
 
@@ -2035,17 +2091,19 @@ function applySetHyperlinkTarget(
 function applyRemoveHyperlink(
   part: OoxmlPart,
   linkId: string,
-  options?: EditOptions
+  options?: EditOptions,
+  clearStyleIds: readonly string[] = []
 ): TreeOpResult {
   const link = findNode(part, linkId);
   if (!link || link.kind !== 'hyperlink') return { ok: false, reason: 'tree-invariant' };
   const owner = parentOf(part, link.id);
   if (!owner) return { ok: false, reason: 'tree-invariant' };
+  const styleIds = new Set(clearStyleIds);
   const children = splicedJoined(
     createNodeIdAllocator(part),
     owner.children,
     link.id,
-    link.children
+    link.children.map((child) => withParentBindings(withoutCharacterStyles(child, styleIds), link))
   );
   const effect: TreeOpEffect = {
     dirty: [owner.id],

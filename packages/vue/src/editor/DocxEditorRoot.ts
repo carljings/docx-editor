@@ -25,7 +25,7 @@ import type {
   EditorFontError,
   ZoomMode,
 } from '@docx-editor.dev/core/contracts/editor';
-import type { EditorModule, ImageDecodePort } from '@docx-editor.dev/core/editor';
+import type { EditorModule, ImageDecodePort, MeasurementUnit } from '@docx-editor.dev/core/editor';
 import { provideHyperlinkPopup } from './useHyperlinkPopup';
 import { ContentControlContext, useContentControlInstance } from './useContentControl';
 import { ImageInsertProvider } from './images/ImageInsert';
@@ -38,6 +38,7 @@ import {
 } from './useDocxEditorRoot';
 import { useDocxEditor } from './context';
 import { ChromeDarkContext, useResolvedDark } from './color-mode-context';
+import { isDateValue } from './field-date-warning';
 
 export { docxEditorFacadeListenerCount, type DocxEditorRootProps } from './useDocxEditorRoot';
 
@@ -133,12 +134,19 @@ export const DocxEditorRoot = defineComponent({
     },
     author: { type: String, default: undefined },
     locale: { type: String, default: undefined },
+    measurementUnit: { type: String as PropType<MeasurementUnit>, default: undefined },
     translate: { type: Function as PropType<DocxEditorRootProps['translate']>, default: undefined },
     modules: { type: Array as PropType<readonly EditorModule[]>, default: undefined },
     mode: { type: String as PropType<'edit' | 'view' | 'suggesting'>, default: undefined },
     revisionMarkup: Object as PropType<RevisionMarkupOptions>,
     reviewDisplayMode: String as PropType<ReviewDisplayMode>,
     fieldResults: { type: String as PropType<FieldResultsMode>, default: undefined },
+    fieldDate: {
+      // Not `type: Date`: a `Date` from another window or frame fails that check.
+      type: null as unknown as PropType<Date>,
+      default: undefined,
+      validator: (value: unknown) => value === undefined || isDateValue(value),
+    },
     contentLockPolicy: { type: Object as PropType<ContentLockPolicy>, default: undefined },
     lockedControlNavigation: {
       type: String as PropType<LockedControlNavigation>,

@@ -176,7 +176,9 @@
     "decrease": "Perkecil ukuran font",
     "increase": "Perbesar ukuran font",
     "label": "Ukuran font",
-    "listLabel": "Ukuran font"
+    "listLabel": "Ukuran font",
+    "decreaseShortcut": "Perkecil ukuran font (Ctrl+Shift+<)",
+    "increaseShortcut": "Perbesar ukuran font (Ctrl+Shift+>)"
   },
   "zoom": {
     "ariaLabel": "Zoom: {label}",
@@ -277,6 +279,16 @@
         "b5": "B5 (17,6 × 25 cm)",
         "executive": "Executive (18,42 × 26,67 cm)"
       },
+      "pageSizeNames": {
+        "letter": "Letter",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})",
       "applyTo": "Terapkan ke",
       "applyToDocument": "Seluruh dokumen",
       "applyToSection": "Bagian ini"
@@ -386,7 +398,9 @@
       "tabRemove": "Hapus",
       "tabStops": "Perhentian tab",
       "tabPositionLabel": "{position} inci",
+      "tabPositionLabelCm": "{position} cm",
       "tabRemoveAt": "Hapus perhentian tab pada {position} inci",
+      "tabRemoveAtCm": "Hapus perhentian tab pada {position} cm",
       "refused": "Nilai tersebut tidak dapat diterapkan di sini.",
       "tabMixed": "Paragraf yang dipilih memiliki perhentian tab yang berbeda.",
       "mixed": "Campuran",
@@ -423,6 +437,10 @@
       "oneCell": "Bagi menjadi sedikitnya dua sel",
       "submit": "Bagi"
     }
+  },
+  "units": {
+    "inch": "inci",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "Tidak Diketahui",
@@ -740,7 +758,8 @@
     "rightIndent": "Inden Kanan",
     "topMargin": "Margin Atas",
     "bottomMargin": "Margin Bawah",
-    "hangingIndent": "Indentasi gantung"
+    "hangingIndent": "Indentasi gantung",
+    "tabStop": "Perhentian tab: {alignment}, {position}"
   },
   "loading": {
     "label": "Memuat"
@@ -894,6 +913,7 @@
     "scopeDocument": "Seluruh dokumen",
     "scopeSection": "Bagian ini",
     "previewFallback": "Catatan kaki",
+    "openHint": "Klik dua kali untuk membuka",
     "chromeAriaLabel": "Pengeditan catatan",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "Catatan kaki",
@@ -1091,13 +1111,51 @@
     "linkedTextBoxPaste": "Teks tidak dapat ditempelkan ke kotak teks yang ditautkan. Letakkan kursor di teks untuk menempel.",
     "textBoxPicturePaste": "Kotak teks hanya menerima teks. Tempel tanpa format untuk menempelkan teksnya saja.",
     "shapePasteText": "Bentuk ini tidak memiliki teks untuk ditempeli. Letakkan kursor di teks untuk menempel.",
-    "textBoxPaste": "Teks di kotak teks ini tidak dapat diedit. Letakkan kursor di teks untuk menempel."
+    "textBoxPaste": "Teks di kotak teks ini tidak dapat diedit. Letakkan kursor di teks untuk menempel.",
+    "equationMatrix": "Anda tidak dapat mengedit matriks ini dalam matematika linear, karena pengaturan perataan, spasi, atau placeholder-nya tidak memiliki bentuk linear.",
+    "equationMatrixCell": "Anda tidak dapat mengedit matriks ini dalam matematika linear, karena sebuah sel berisi teks seperti & atau @ atau tanda kurung tanpa pasangan.",
+    "equationMatrixDelimiter": "Anda hanya dapat mengedit pembatas dalam matematika linear sebagai satu pasang tanda kurung di sekitar matriks, tanpa pengaturan pembatas lain.",
+    "equationMatrixFence": "Anda tidak dapat mengedit karakter pembatas ini dalam matematika linear. Di sekitar matriks, gunakan (), [], ||, atau ‖‖.",
+    "equationMatrixNotationText": "Anda tidak dapat mengedit persamaan ini dalam matematika linear, karena teksnya berisi ■( atau \\matrix(, yang memulai matriks.",
+    "equationMatrixRagged": "Buat setiap baris matriks memiliki jumlah sel yang sama.",
+    "equationTooLarge": "Persamaan ini terlalu besar. Gunakan lebih sedikit bagian bersarang atau berulang.",
+    "equationTextTooLong": "Persamaan ini terlalu panjang. Gunakan paling banyak 512 karakter.",
+    "equationMatrixTooLarge": "Matriks dapat memiliki paling banyak 64 baris dan 64 kolom.",
+    "equationTooLargeToEdit": "Persamaan ini terlalu besar untuk diedit dalam matematika linear.",
+    "imageTrackedReplace": "Gambar ini tidak dapat diganti sebagai saran",
+    "pictureInsertFieldResult": "Gambar tidak dapat disisipkan di dalam hasil bidang. Letakkan kursor di luar bidang.",
+    "pictureInsertForeign": "Gambar tidak dapat ditempatkan di dalam saran penulis lain di sini. Pindahkan kursor keluar dari tautan atau kontrol konten.",
+    "pictureInsertRefused": "Gambar tidak dapat disisipkan di sini. Pindahkan kursor.",
+    "pictureInvalid": "Gambar bukan gambar PNG, JPEG, GIF, BMP, atau WebP yang valid.",
+    "previewInvalid": "Pratinjau bukan gambar PNG, JPEG, GIF, BMP, atau WebP yang valid.",
+    "trackedAuthor": "Mode saran memerlukan nama penulis. Tetapkan penulis untuk menyarankan perubahan.",
+    "tocReadOnly": "Daftar isi dibuat otomatis dan tidak dapat diedit.",
+    "tocBlock": "Ini akan masuk ke dalam daftar isi. Tambahkan paragraf setelah baris ini terlebih dahulu.",
+    "pictureInsertPosition": "Gambar tidak dapat ditempatkan di sini. Jauhkan kursor dari bidang atau referensi catatan.",
+    "pictureInsertTableCell": "Gambar tidak dapat disisipkan di dalam teks pada sel tabel. Pindahkan kursor ke awal atau akhir teks sel.",
+    "editingModeChanged": "Mode pengeditan berubah. Jalankan perintah lagi.",
+    "replaceFieldResult": "Mode saran tidak dapat mengusulkan penggantian di dalam hasil bidang.",
+    "replacePosition": "Mode saran tidak dapat mengusulkan penggantian di posisi ini.",
+    "replaceCrowded": "Mode saran tidak dapat mengusulkan penggantian dalam paragraf sebesar ini, dengan lebih dari 128 gambar dan objek atau konten terlalu banyak. Ganti di mode pengeditan.",
+    "replaceNoPosition": "Objek ini tidak memiliki posisi sendiri dalam teks, jadi mode saran tidak dapat mengusulkan penggantiannya.",
+    "replacePictureControl": "Kontrol konten gambar berisi satu gambar, jadi mode saran tidak dapat mengusulkan penggantian.",
+    "objectOwner": "Objek di bagian ini tidak dapat menerima bagian data baru.",
+    "objectTooLarge": "Markup objek ini terlalu besar atau terlalu dalam bersarang untuk ditulis ulang.",
+    "replaceUnresolved": "Objek ini merujuk ke bagian eksternal atau yang hilang, jadi mode saran tidak dapat mengusulkan salinannya.",
+    "objectNoPartName": "Paket tidak memiliki nama kosong untuk bagian data baru.",
+    "objectRelationships": "Relasi bagian yang memuat objek ini tidak dapat ditulis.",
+    "objectNoParts": "Objek ini tidak memiliki pratinjau dan data untuk diganti.",
+    "objectTrackedDeletion": "Objek ini adalah penghapusan terlacak dan tidak dapat diganti.",
+    "textComposing": "Teks sedang disusun. Coba lagi setelah selesai.",
+    "objectMoveSource": "Objek ini adalah sumber pemindahan terlacak dan tidak dapat diganti.",
+    "replaceMoveDestination": "Mode saran tidak dapat mengusulkan penggantian di dalam pemindahan terlacak. Ganti di mode pengeditan.",
+    "objectLinked": "Objek tertaut mempertahankan target eksternalnya dan tidak dapat diganti."
   },
   "equationPopup": {
     "apply": "Terapkan",
     "delete": "Hapus",
     "inputLabel": "Matematika linear",
-    "placeholder": "Masukkan persamaan",
+    "placeholder": "Masukkan persamaan, misalnya \\matrix(a&b@c&d)",
     "refused": "Persamaan tersebut tidak dapat diterapkan. Periksa sintaks dan coba lagi.",
     "title": "Edit persamaan"
   },

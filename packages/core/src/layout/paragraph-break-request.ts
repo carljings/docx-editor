@@ -6,6 +6,7 @@ import type { OoxmlNode, OoxmlProperty } from '@docx-editor.dev/core/store';
 import type { FieldPageContext } from './field-projection.ts';
 import type { ParagraphLayoutCache } from './layout-cache.ts';
 import { breakParagraph, type ParagraphFlowOptions, type PendingLine } from './paragraph-flow.ts';
+import type { TocParagraphFlowOptions } from './paragraph-flow-options.ts';
 import {
   tabStopsFingerprint,
   withDefaultTabInterval,
@@ -189,7 +190,8 @@ export interface ParagraphBreakRequest {
   readonly flow: Omit<
     ParagraphFlowOptions,
     'lineSpacing' | 'typography' | 'equationCacheToken' | 'themeFonts' | 'markRunProperties'
-  >;
+  > &
+    Pick<TocParagraphFlowOptions, 'tocLinkStyleRanges'>;
 }
 
 let measuredParagraphs: string[] | null = null;
@@ -238,7 +240,7 @@ export function breakPreparedParagraphLazily(
 function withOpeningColumnBreakCollapsed(lines: readonly PendingLine[]): readonly PendingLine[] {
   const first = lines[0];
   if (!first || first.start !== 0 || !holdsOnlyColumnBreak(first)) return lines;
-  const { characterFillBand: _band, ...collapsed } = first;
+  const { characterFillBand: _band, effectRise: _rise, effectDepth: _depth, ...collapsed } = first;
   return [
     { ...collapsed, height: 0, baseline: 0, leading: 0, trailingSpacing: 0 },
     ...lines.slice(1),
@@ -255,6 +257,7 @@ export function breakPreparedParagraph(request: ParagraphBreakRequest): readonly
 
 function breakPreparedParagraphLines(request: ParagraphBreakRequest): readonly PendingLine[] {
   const { formatting, styleCascade } = request;
+  const justified = paragraphAlignment(formatting.props) === 'both';
   return breakParagraph(
     request.paragraph,
     request.paragraphId,
@@ -278,6 +281,18 @@ function breakPreparedParagraphLines(request: ParagraphBreakRequest): readonly P
         styleCascade?.typography
       ),
       leftTabsPastMargin: hasCompatibilityRule(request.compatibilityMode, 'leftTabStopsPastMargin'),
+      alignedTabsPastIndent: hasCompatibilityRule(
+        request.compatibilityMode,
+        'alignedTabStopsPastIndent'
+      ),
+      edgeStopKeepsTrailingTabs: hasCompatibilityRule(
+        request.compatibilityMode,
+        'edgeStopKeepsTrailingTabs'
+      ),
+      customStopPastMarginOpensLine: hasCompatibilityRule(
+        request.compatibilityMode,
+        'customStopPastMarginOpensLine'
+      ),
       inlineObjectsBesideFloats: hasCompatibilityRule(
         request.compatibilityMode,
         'inlineObjectStaysBesideFloat'
@@ -288,9 +303,10 @@ function breakPreparedParagraphLines(request: ParagraphBreakRequest): readonly P
         'koreanHangingLineFills'
       ),
       cjkPunctuationFit:
-        paragraphAlignment(formatting.props) === 'both' ||
+        justified ||
         (styleCascade?.typography?.wpsLeftPunctuationCompression === true &&
           paragraphAlignment(formatting.props) === 'left'),
+      justified,
       lineSpacing:
         formatting.lineSpacing.rule === 'auto' &&
         formatting.lineSpacing.value > 240 &&

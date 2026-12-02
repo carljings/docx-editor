@@ -176,7 +176,9 @@
     "decrease": "Diminuer la taille de la police",
     "increase": "Augmenter la taille de la police",
     "label": "Taille de police",
-    "listLabel": "Tailles de police"
+    "listLabel": "Tailles de police",
+    "decreaseShortcut": "Diminuer la taille de la police (Ctrl+Maj+<)",
+    "increaseShortcut": "Augmenter la taille de la police (Ctrl+Maj+>)"
   },
   "zoom": {
     "ariaLabel": "Zoom : {label}",
@@ -277,6 +279,16 @@
         "b5": "B5 (17,6 × 25 cm)",
         "executive": "Executive (18,4 × 26,7 cm)"
       },
+      "pageSizeNames": {
+        "letter": "Lettre US",
+        "a4": "A4",
+        "legal": "Standard juridique US",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})",
       "applyTo": "Appliquer à",
       "applyToDocument": "À tout le document",
       "applyToSection": "À cette section"
@@ -386,7 +398,9 @@
       "tabRemove": "Effacer",
       "tabStops": "Taquets de tabulation",
       "tabPositionLabel": "{position} po",
+      "tabPositionLabelCm": "{position} cm",
       "tabRemoveAt": "Effacer le taquet de tabulation à {position} pouces",
+      "tabRemoveAtCm": "Effacer le taquet de tabulation à {position} centimètres",
       "refused": "Ces valeurs ne peuvent pas être appliquées ici.",
       "tabMixed": "Les paragraphes sélectionnés ont des taquets de tabulation différents.",
       "mixed": "Mixte",
@@ -423,6 +437,10 @@
       "oneCell": "Fractionnez en au moins deux cellules",
       "submit": "Fractionner"
     }
+  },
+  "units": {
+    "inch": "po",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "Inconnu",
@@ -686,7 +704,8 @@
     "rightIndent": "Retrait à droite",
     "topMargin": "Marge supérieure",
     "bottomMargin": "Marge inférieure",
-    "hangingIndent": "Retrait négatif"
+    "hangingIndent": "Retrait négatif",
+    "tabStop": "Taquet de tabulation : {alignment}, {position}"
   },
   "loading": {
     "label": "Chargement"
@@ -894,6 +913,7 @@
     "scopeDocument": "Document entier",
     "scopeSection": "Cette section",
     "previewFallback": "Note de bas de page",
+    "openHint": "Double-cliquez pour ouvrir",
     "chromeAriaLabel": "Édition de note",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "Note de bas de page",
@@ -1091,13 +1111,51 @@
     "linkedTextBoxPaste": "Impossible de coller du texte dans une zone de texte liée. Placez le curseur dans le texte pour coller.",
     "textBoxPicturePaste": "Une zone de texte n’accepte que du texte. Collez sans mise en forme pour coller le texte seul.",
     "shapePasteText": "Cette forme ne contient pas de texte où coller. Placez le curseur dans le texte pour coller.",
-    "textBoxPaste": "Le texte de cette zone de texte ne peut pas être modifié. Placez le curseur dans le texte pour coller."
+    "textBoxPaste": "Le texte de cette zone de texte ne peut pas être modifié. Placez le curseur dans le texte pour coller.",
+    "equationMatrix": "Impossible de modifier cette matrice en mode linéaire, car ses paramètres d'alignement, d'espacement ou d'espace réservé n'ont pas de forme linéaire.",
+    "equationMatrixCell": "Impossible de modifier cette matrice en mode linéaire, car une cellule contient du texte comme & ou @, ou une parenthèse sans correspondance.",
+    "equationMatrixDelimiter": "En mode linéaire, un délimiteur ne peut être modifié que sous la forme d'une paire de séparateurs autour d'une matrice, sans autre paramètre de délimiteur.",
+    "equationMatrixFence": "Impossible de modifier ces caractères de délimitation en mode linéaire. Autour d'une matrice, utilisez (), [], || ou ‖‖.",
+    "equationMatrixNotationText": "Impossible de modifier cette équation en mode linéaire, car son texte contient ■( ou \\matrix(, qui commence une matrice.",
+    "equationMatrixRagged": "Donnez le même nombre de cellules à chaque ligne de la matrice.",
+    "equationTooLarge": "Cette équation est trop grande. Utilisez moins de parties imbriquées ou répétées.",
+    "equationTextTooLong": "Cette équation est trop longue. Utilisez au plus 512 caractères.",
+    "equationMatrixTooLarge": "Une matrice peut avoir au plus 64 lignes et 64 colonnes.",
+    "equationTooLargeToEdit": "Cette équation est trop grande pour être modifiée en mode linéaire.",
+    "imageTrackedReplace": "Impossible de remplacer cette image sous forme de suggestion",
+    "pictureInsertFieldResult": "Impossible d’insérer une image dans le résultat d’un champ. Placez le curseur hors du champ.",
+    "pictureInsertForeign": "Une image ne peut pas aller dans la suggestion d’un autre auteur ici. Placez le curseur hors du lien ou du contrôle de contenu.",
+    "pictureInsertRefused": "Impossible d’insérer une image ici. Déplacez le curseur.",
+    "pictureInvalid": "L’image n’est pas une image PNG, JPEG, GIF, BMP ou WebP valide.",
+    "previewInvalid": "L’aperçu n’est pas une image PNG, JPEG, GIF, BMP ou WebP valide.",
+    "trackedAuthor": "Le mode suggestion nécessite un nom d’auteur. Définissez un auteur pour suggérer des modifications.",
+    "tocReadOnly": "La table des matières est générée et ne peut pas être modifiée.",
+    "tocBlock": "Cela irait dans la table des matières. Ajoutez d’abord un paragraphe après cette ligne.",
+    "pictureInsertPosition": "Une image ne peut pas aller ici. Éloignez le curseur du champ ou de l’appel de note.",
+    "pictureInsertTableCell": "Impossible d’insérer une image au milieu du texte d’une cellule de tableau. Placez le curseur au début ou à la fin du texte de la cellule.",
+    "editingModeChanged": "Le mode d’édition a changé. Exécutez de nouveau la commande.",
+    "replaceFieldResult": "Le mode suggestion ne peut pas proposer de remplacement dans le résultat d’un champ.",
+    "replacePosition": "Le mode suggestion ne peut pas proposer le remplacement à cette position.",
+    "replaceCrowded": "Le mode suggestion ne peut pas proposer de remplacement dans un paragraphe aussi grand, avec plus de 128 images et objets ou trop de contenu. Remplacez-le en mode édition.",
+    "replaceNoPosition": "Cet objet n'a pas de position propre dans le texte, donc le mode suggestion ne peut pas proposer son remplacement.",
+    "replacePictureControl": "Un contrôle de contenu d'image contient une image, donc le mode suggestion ne peut pas proposer de remplacement.",
+    "objectOwner": "Un objet dans cette partie ne peut pas recevoir une nouvelle partie de données.",
+    "objectTooLarge": "Le balisage de cet objet est trop volumineux ou trop imbriqué pour être réécrit.",
+    "replaceUnresolved": "Cet objet fait référence à une partie externe ou manquante, donc le mode suggestion ne peut pas en proposer une copie.",
+    "objectNoPartName": "Le package n'a pas de nom libre pour une nouvelle partie de données.",
+    "objectRelationships": "Les relations de la partie qui contient cet objet ne peuvent pas être écrites.",
+    "objectNoParts": "Cet objet n'a pas d'aperçu ni de données à remplacer.",
+    "objectTrackedDeletion": "Cet objet est une suppression suivie et ne peut pas être remplacé.",
+    "textComposing": "Du texte est en cours de composition. Réessayez quand elle est terminée.",
+    "objectMoveSource": "Cet objet est la source d'un déplacement suivi et ne peut pas être remplacé.",
+    "replaceMoveDestination": "Le mode suggestion ne peut pas proposer de remplacement dans un déplacement suivi. Remplacez-le en mode édition.",
+    "objectLinked": "Un objet lié conserve sa cible externe et ne peut pas être remplacé."
   },
   "equationPopup": {
     "apply": "Appliquer",
     "delete": "Supprimer",
     "inputLabel": "Équation linéaire",
-    "placeholder": "Saisissez une équation",
+    "placeholder": "Saisissez une équation, par exemple \\matrix(a&b@c&d)",
     "refused": "Cette équation n’a pas pu être appliquée. Vérifiez la syntaxe et réessayez.",
     "title": "Modifier l’équation"
   },

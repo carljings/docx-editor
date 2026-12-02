@@ -23,6 +23,7 @@ import type {
 import type { ParagraphTabStop } from '../../contracts/types.ts';
 import type { ContentControlLock } from '../package/content-control-nodes.ts';
 import type { OoxmlDrawingNode, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import type { InsertEmbeddedObjectOp } from './tree-op-embedded-object.ts';
 import type {
   DrawingLocksInput,
   DrawingPositionInput,
@@ -35,6 +36,7 @@ import type {
 } from './tree-op-content-controls.ts';
 import type { TableBorderStyle } from '../table-border-style.ts';
 import type { TreeOpRejection } from './tree-op-rejection.ts';
+import type { SetMathEquationOp } from './tree-op-math-equation.ts';
 import type { SetParagraphBordersOp } from './tree-op-paragraph-borders.ts';
 export type {
   ParagraphBorderEdgeName,
@@ -201,6 +203,12 @@ export type TreeDocOp =
        */
       readonly op: 'insertToc';
       readonly beforeParagraphId: string;
+      /**
+       * Split the anchor at this UTF-16 offset first, and insert the TOC between the halves,
+       * as `InsertTableOp.splitAt` does. The anchor keeps the text before the offset, so a
+       * bookmark the op creates in it wraps that text only.
+       */
+      readonly splitAt?: number;
       readonly instruction: string;
       readonly alias: string;
       readonly entries: readonly {
@@ -563,27 +571,25 @@ export type TreeDocOp =
       /**
        * Unlink: splice the `w:hyperlink`'s children into the paragraph in its place.
        *
-       * The runs keep their identity, their formatting and their order, and any bookmark
-       * markers inside the link stay exactly where they were. Only the link element goes,
-       * which is what Word's Remove Hyperlink does — the text is not the link's, it was
-       * only wrapped by it.
+       * The runs keep their identity, their order, and their formatting except the link
+       * styles in `clearStyleIds`. Any bookmark markers inside the link stay exactly where
+       * they were. The text is not the link's: it was only wrapped by it.
        */
       readonly op: 'removeHyperlink';
       readonly linkId: string;
       /** Optional exact paragraph offsets for an ordinary text subrange of this link. */
       readonly range?: { readonly start: number; readonly end: number };
-    }
-  | {
       /**
-       * Replace one preserved `m:oMath` atom from bounded linear-math input.
-       *
-       * The complete equation changes as one unit. Internal OMML text never enters the
-       * paragraph offset space, so callers cannot leave a partially edited math tree.
+       * Character styles (`w:rStyle`, ECMA-376 §17.3.2.29) that mark text as a link, normally
+       * `Hyperlink` and `FollowedHyperlink`. The unlinked runs lose a reference to any of them,
+       * so the text stops looking like a link. Other formatting stays. Every editor and
+       * automation unlink passes the ids from `linkCharacterStyleIds`; without them, every
+       * style stays. In suggesting mode the style removal is not tracked, the same as the
+       * link wrapper itself and the style that inserting a link adds.
        */
-      readonly op: 'setMathEquation';
-      readonly equationId: string;
-      readonly linear: string;
+      readonly clearStyleIds?: readonly string[];
     }
+  | SetMathEquationOp
   | {
       /** Remove one complete `m:oMath` atom. */
       readonly op: 'removeMathEquation';
@@ -1023,9 +1029,13 @@ export type TreeDocOp =
       readonly paragraphId: string;
       readonly offset: number;
       readonly drawing: OoxmlDrawingNode;
-      /** Present in suggesting mode: the drawing's run goes into a `w:ins` as one proposal. */
+      /** Suggesting: the run goes into a `w:ins`, with `runProperties` (Part 1, 17.3.2.28). */
       readonly revision?: RevisionAttributionInput;
+      readonly runProperties?: import('../package/ooxml-tree.ts').OoxmlRunPropertiesNode;
+      /** Suggesting: put the `w:ins` right after this run or tracked change, in its container. */
+      readonly afterNodeId?: string;
     }
+  | InsertEmbeddedObjectOp
   | {
       readonly op: 'replaceDrawingResource';
       readonly drawingNodeId: string;
@@ -1157,6 +1167,7 @@ export type DrawingTreeDocOp = Extract<
     readonly op:
       | 'moveInlineDrawing'
       | 'insertDrawing'
+      | 'insertEmbeddedObject'
       | 'replaceDrawingResource'
       | 'deleteDrawing'
       | 'resizeDrawing'
@@ -1212,7 +1223,7 @@ export type ShapeFillInput =
     };
 
 /**
- * A preset outline dash (ECMA-376 Part 1, 20.1.10.48 `ST_PresetLineDashVal`). `solid` is a
+ * A preset outline dash (ECMA-376 Part 1, 20.1.10.49 `ST_PresetLineDashVal`). `solid` is a
  * plain line; the `sys` presets scale with the line width in short steps. @public
  */
 export type ShapeOutlineDash =

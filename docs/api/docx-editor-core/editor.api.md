@@ -256,9 +256,7 @@ export function calendarMonthTitle(year: number, month: number, locale?: string)
 export function calendarWeekdays(locale?: string): readonly string[];
 
 // @public
-export function canExecuteImageCommand(command: Extract<EditorCommand, {
-    type: 'insertImage' | 'replaceImage';
-}>, surface: PaginatedSurface | null): CanResult;
+export function canExecuteImageCommand(command: ImageByteCommand, surface: PaginatedSurface | null): CanResult;
 
 // @public
 export function canMoveInlineImage(editor: Editor, drawingNodeId: string): boolean;
@@ -1558,6 +1556,7 @@ export interface ChromeExportView {
     readonly comments?: boolean;
     // (undocumented)
     readonly displayMode: ReviewDisplayMode;
+    readonly fieldDate?: Date;
     readonly revisionAuthorSlots?: Readonly<Record<string, number>>;
     // (undocumented)
     readonly revisionMarkup: ResolvedRevisionMarkup;
@@ -1666,6 +1665,9 @@ export function chromeSlotId(group: {
 
 // @public
 export function chromeSlotIsToggle(slotId: ChromeSlotId): boolean;
+
+// @public
+export function clampLineSpacingValue(rule: 'multiple' | 'exact' | 'atLeast', value: number): number;
 
 // @public
 export interface ClearAnchorHighlightOptions {
@@ -2012,6 +2014,7 @@ export function computeImageResizeResult(options: {
     readonly startPosition: DrawingPositionInput | null;
     readonly startWidthEmu: number;
     readonly transform: DrawingTransform;
+    readonly turnedFrame?: boolean;
 }): ImageResizeResult;
 
 // @public
@@ -2160,6 +2163,9 @@ export const DEFAULT_REVIEW_PANE: ResolvedReviewPane;
 export const DEFAULT_REVISION_MARKUP: ResolvedRevisionMarkup;
 
 // @public
+export const DEFAULT_SPECIAL_INDENT_TWIPS = 720;
+
+// @public
 export const DEFAULT_TABLE_CHROME_DRAFT: TableChromeDraft;
 
 // @public
@@ -2167,6 +2173,9 @@ export const DEFAULT_WATERMARK_FONT = "Calibri";
 
 // @public
 export function defaultChromeGroups(): readonly ChromeGroup[];
+
+// @public
+export function defaultMeasurementUnit(locale?: string): MeasurementUnit;
 
 // @public
 export function defaultTableLabel(key: TableInteractionLabelKey): string;
@@ -2286,6 +2295,7 @@ export interface DocxEditorConfig {
     container?: HTMLElement;
     contentLockPolicy?: ContentLockPolicy;
     document?: DocumentSource;
+    fieldDate?: Date;
     fieldResults?: FieldResultsMode;
     fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
     fontShaping?: FontShapingOptions;
@@ -2314,6 +2324,7 @@ export interface DocxEditorInstance extends Editor {
     fontMeasurement(): FontMeasurementState;
     // @internal
     getConfiguredAuthor(): string | null;
+    getFieldDate(): Date | undefined;
     getReviewAuthors(): readonly ReviewAuthorInfo[];
     // @internal
     getReviewAuthorStyle(author: string): RevisionAuthorStyle | undefined;
@@ -2368,6 +2379,22 @@ export function drawingFramePressTarget(editor: Editor, event: PointerEvent): Dr
 
 // @public
 export type DrawingGraphicKind = 'picture' | 'chart' | 'diagram' | 'shape' | 'group' | 'textbox' | 'canvas' | 'graphic';
+
+// @public
+export type DrawingOverlayKeyOutcome = 'handled' | 'composing' | 'unhandled';
+
+// @public
+export interface DrawingOverlayKeys {
+    readonly altKey: boolean;
+    readonly code?: string;
+    readonly ctrlKey: boolean;
+    getModifierState?(key: string): boolean;
+    readonly isComposing?: boolean;
+    readonly key: string;
+    readonly keyCode?: number;
+    readonly metaKey: boolean;
+    readonly shiftKey: boolean;
+}
 
 // @public
 export interface DrawingPositionInput {
@@ -2432,6 +2459,8 @@ export interface DuplicateChartInput {
     readonly bias?: 'left' | 'right';
     // (undocumented)
     readonly expectedPackageRevision?: number;
+    // @internal
+    readonly historyGroup?: symbol;
     // (undocumented)
     readonly offset: number;
     // (undocumented)
@@ -2553,6 +2582,28 @@ export function editSelectedChartData(editor: Editor | null, chart: SelectedChar
 // @public
 export function editSelectedShape(editor: Editor | null, image: SelectedImageState | null, change: ShapePaneChange, themeHexes?: readonly string[]): ExecResult;
 
+// @internal
+export interface EmbeddedObjectLanes {
+    replace(scope: StoryScope, input: EmbeddedObjectReplacement, options?: ImageTransactOptions): ImageIntentResult;
+    replacePictureTracked(scope: StoryScope, input: TrackedPictureReplacement, options?: ImageTransactOptions): ImageIntentResult;
+}
+
+// @internal
+export interface EmbeddedObjectReplacement {
+    readonly data: Uint8Array;
+    readonly drawingNodeId: string;
+    readonly heightPoints?: number;
+    readonly originalHeightPoints?: number;
+    readonly originalWidthPoints?: number;
+    readonly preview: {
+        readonly bytes: Uint8Array;
+        readonly mime: SupportedImageMime;
+    };
+    readonly progId?: string;
+    readonly revision?: RevisionAttributionInput;
+    readonly widthPoints?: number;
+}
+
 // @public
 export const EMU_PER_POINT = 12700;
 
@@ -2576,15 +2627,132 @@ export interface EquationActivation {
 export function equationAtPosition(equations: readonly SurfaceEquation[], position: SemanticPosition): SurfaceEquation | null;
 
 // @public
+export interface EquationBoxEdges {
+    readonly bottom: boolean;
+    readonly left: boolean;
+    readonly right: boolean;
+    readonly top: boolean;
+}
+
+// @public
+export interface EquationBoxStrikes {
+    readonly bottomLeftToTopRight: boolean;
+    readonly horizontal: boolean;
+    readonly topLeftToBottomRight: boolean;
+    readonly vertical: boolean;
+}
+
+// @public
 export interface EquationChromeHandlers {
     // (undocumented)
     readonly onPopover?: (activation: EquationActivation) => void;
 }
 
 // @public
+export interface EquationControlSource {
+    readonly controlColor?: string;
+    readonly controlFontSizePt?: number;
+    readonly controlProperties?: true;
+}
+
+// @public
+export type EquationExpression = {
+    readonly items: readonly EquationExpression[];
+    readonly kind: 'row';
+} | {
+    readonly fontSizePt?: number;
+    readonly format?: {
+        readonly bold?: boolean;
+        readonly color?: string;
+        readonly fontFamily?: string;
+        readonly fontSizePt?: number;
+        readonly highlight?: string;
+        readonly italic?: boolean;
+        readonly literal?: boolean;
+        readonly mathStyle?: 'p' | 'b' | 'i' | 'bi';
+        readonly normalText?: boolean;
+        readonly shading?: EquationRunShading;
+    };
+    readonly kind: 'text';
+    readonly value: string;
+} | ({
+    readonly body: EquationExpression;
+    readonly kind: 'bar';
+    readonly position: 'top' | 'bottom';
+} & EquationControlSource) | ({
+    readonly denominator: EquationExpression;
+    readonly kind: 'fraction';
+    readonly numerator: EquationExpression;
+} & EquationControlSource) | ({
+    readonly degree?: EquationExpression;
+    readonly kind: 'radical';
+    readonly radicand: EquationExpression;
+} & EquationControlSource) | ({
+    readonly base: EquationExpression;
+    readonly kind: 'script';
+    readonly subscript?: EquationExpression;
+    readonly superscript?: EquationExpression;
+} & EquationControlSource) | ({
+    readonly body: EquationExpression;
+    readonly grow?: true;
+    readonly kind: 'nary';
+    readonly limitLocation?: 'undOvr' | 'subSup';
+    readonly lowerLimit?: EquationExpression;
+    readonly lowerLimitHidden?: true;
+    readonly operator: string;
+    readonly upperLimit?: EquationExpression;
+    readonly upperLimitHidden?: true;
+} & EquationControlSource) | ({
+    readonly closing: string;
+    readonly grow: boolean;
+    readonly items: readonly EquationExpression[];
+    readonly kind: 'delimiter';
+    readonly opening: string;
+    readonly separator: string;
+    readonly shape: 'centered' | 'match';
+} & EquationControlSource) | ({
+    readonly baseJustification: 'top' | 'center' | 'bottom';
+    readonly columnGap: EquationMatrixSpacing;
+    readonly columns: readonly EquationMatrixColumnGroup[];
+    readonly hidePlaceholders: boolean;
+    readonly kind: 'matrix';
+    readonly minColumnWidth: number;
+    readonly rowSpacing: EquationMatrixSpacing;
+    readonly rows: readonly (readonly EquationExpression[])[];
+} & EquationControlSource) | ({
+    readonly body: EquationExpression;
+    readonly hidden: EquationBoxEdges;
+    readonly kind: 'borderBox';
+    readonly strikes: EquationBoxStrikes;
+} & EquationControlSource) | {
+    readonly kind: 'fallback';
+    readonly text: string;
+};
+
+// @public
+export function equationExpressionRefusal(rejection: EquationExpressionRejection): string;
+
+// @public
+export type EquationExpressionRejection = 'invalid-expression' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit' | 'ragged-matrix' | 'matrix-size' | 'run-format' | 'unwritable';
+
+// @public
+export interface EquationMatrixColumnGroup {
+    readonly count: number;
+    readonly justification: 'left' | 'center' | 'right';
+}
+
+// @public
+export interface EquationMatrixSpacing {
+    readonly rule: 0 | 1 | 2 | 3 | 4;
+    readonly value: number;
+}
+
+// @public
 export interface EquationOps {
-    // (undocumented)
-    applyEquation(equationId: string, linear: string): boolean;
+    applyEquation(equationId: string, equation: string | EquationExpression): boolean;
+    can(equationId: string, action: 'replace', text?: string): EquationCanResult;
+    can(equationId: string, action: 'replaceExpression', expression?: EquationExpression): EquationCanResult;
+    can(equationId: string, action: 'remove'): EquationCanResult;
     can(equationId: string, action: EquationAction): EquationCanResult;
     // (undocumented)
     equationAtCaret(): SurfaceEquation | null;
@@ -2597,15 +2765,21 @@ export interface EquationOps {
 }
 
 // @public
+export interface EquationRunShading {
+    readonly color?: string;
+    readonly fill?: string;
+    readonly pattern: string;
+    readonly themeColor?: string;
+}
+
+// @public
 export function execSelectedChart(editor: Editor | null, chart: SelectedChartState | null, command: SelectedChartCommand): ExecResult;
 
 // @public
 export function execSelectedShape(editor: Editor | null, image: SelectedImageState | null, command: SelectedShapeCommand): ExecResult;
 
 // @public
-export function executeImageCommand(editor: DocxEditorInstance, command: Extract<EditorCommand, {
-    type: 'insertImage' | 'replaceImage';
-}>): Promise<ExecResult>;
+export function executeImageCommand(editor: DocxEditorInstance, command: ImageByteCommand): Promise<ExecResult>;
 
 // @public
 export type FieldResultsMode = 'atomic' | 'editable';
@@ -2637,6 +2811,12 @@ export function firstDayOfWeek(locale?: string): number;
 // @public
 export const FIT_WIDTH_ZOOM_MODE: ZoomMode;
 
+// @internal
+export function fitBelowCap(mode: ZoomMode | undefined, zoom: number): boolean;
+
+// @internal
+export function fitZoomFloor(mode: ZoomMode | undefined): number | null;
+
 // @public
 export function focusChartPane(pane: HTMLElement | null): void;
 
@@ -2657,6 +2837,9 @@ export const FONT_RESOLVER_BRAND: unique symbol;
 
 // @public
 export const FONT_RESOLVER_MARK_KEY = "docx-editor.dev/font-resolver";
+
+// @public
+export const FONT_SIZE_PRESETS_PT: readonly number[];
 
 // @public
 export interface FontConfigurationBase extends FontConfigurationFragment {
@@ -2759,6 +2942,9 @@ export interface FontUrlSource {
 export const formatInches: (twips: number) => string;
 
 // @public
+export function formatMeasurement(twips: number, unit: MeasurementUnit, locale?: string): string;
+
+// @public
 export function formattingBarChromeGroups(image: ImageContext | null, options?: FormattingBarOptions): readonly ChromeGroup[];
 
 // @public
@@ -2815,6 +3001,11 @@ export function goToHeading(editor: Editor, blockId: string): boolean;
 
 // @public
 export function handlePosition(handle: RulerIndentHandle, indent: RulerIndent, page: RulerPageMetrics): number;
+
+// @public
+export function hasEditorClipboardCopy(owner: Node | null, options?: {
+    readonly plainText?: boolean;
+}): boolean;
 
 // @internal
 export function hasOpenNestedPopup(panel: Element | null): boolean;
@@ -3016,6 +3207,11 @@ export const IMAGE_OVERLAY_NUDGE_SHIFT_PT = 10;
 export const IMAGE_WRAP_TARGETS: readonly ImageWrapTarget[];
 
 // @public
+export type ImageByteCommand = Extract<EditorCommand, {
+    type: 'insertImage' | 'replaceImage' | 'replaceEmbeddedObject';
+}>;
+
+// @public
 export type ImageContext = SelectedImageState;
 
 // @public
@@ -3106,6 +3302,7 @@ export interface ImageInteractionSession {
     readonly startWidthEmu: number;
     // (undocumented)
     readonly transform: DrawingTransform;
+    readonly turnedFrame?: true;
 }
 
 // @public
@@ -3147,6 +3344,14 @@ export interface ImageResourceLimits {
     readonly maxPixels: number;
     // (undocumented)
     readonly maxPolygonPoints: number;
+}
+
+// @internal
+export interface ImageTransactOptions {
+    readonly actorId?: string;
+    readonly commitGuard?: () => boolean;
+    readonly expectedPackageRevision?: number;
+    readonly historyGroup?: symbol;
 }
 
 // @public
@@ -3210,6 +3415,9 @@ export const isChartChromeSlot: (id: string) => id is ChartChromeSlotId;
 // @public
 export function isChromePrintShortcut(event: KeyboardEvent): boolean;
 
+// @internal
+export function isComposingKeyEvent(event: KeyboardEvent): boolean;
+
 // @public
 export function isDomNode(value: unknown): value is Node;
 
@@ -3262,10 +3470,19 @@ export function keepScrollAtInlineEnd(scroller: HTMLElement): () => void;
 export function layoutPointsToCssPixels(points: number, paintScale: number): number;
 
 // @public
+export function leaveDrawingByOverlayKey(editor: Editor, event: DrawingOverlayKeys): DrawingOverlayKeyOutcome;
+
+// @public
 export function leaveGroupMember(editor: Editor): boolean;
 
 // @public
 export const LINE_SPACING_PRESETS: readonly number[];
+
+// @public
+export function lineSpacingLimits(rule: 'multiple' | 'exact' | 'atLeast'): {
+    readonly max: number;
+    readonly min: number;
+};
 
 // @public
 export interface LineSpacingMenuRow {
@@ -3349,6 +3566,18 @@ export const MAX_CHART_SERIES = 255;
 export const MAX_RESOLVER_FAMILIES = 64;
 
 // @public
+export const MEASUREMENT_UNIT_LABELS: {
+    readonly cm: 'units.cm';
+    readonly inch: 'units.inch';
+};
+
+// @public
+export function measurementToTwips(value: number, unit: MeasurementUnit): number;
+
+// @public
+export type MeasurementUnit = 'inch' | 'cm';
+
+// @public
 export interface MenuDismissOptions {
     close(restoreFocus: boolean): void;
     contains(node: Node): boolean;
@@ -3401,6 +3630,9 @@ export const NO_MIXED_FIELDS: ParagraphDialogMixed;
 
 // @internal
 export function noteMenuScopeOf(target: EventTarget | null, activeScope: ViewScope | null): string | null;
+
+// @internal
+export function noteOpenHintShown(viewing: boolean, activeNoteId: string | null, scopeId: string): boolean;
 
 // @public
 export function objectSlotOptions<K extends keyof ObjectSlotValueMap>(id: K): readonly ObjectSlotValueMap[K][];
@@ -3554,7 +3786,10 @@ export function overlayHostOrigin(surfaceElement: HTMLElement | null): {
 };
 
 // @public
-export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartOps {
+export function overlayTakesPageKeys(editor: Editor): boolean;
+
+// @public
+export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartOps, SurfaceEmbeddedObjectOps {
     activatedReviewKey(): string | null;
     activateReview(key: string, selection?: SemanticSelection, options?: {
         readonly allowExcluded?: boolean;
@@ -3674,6 +3909,8 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
     imageDecodePort(): ImageDecodePort;
     // (undocumented)
     insertImage(input: SurfaceInsertImageInput): Promise<ImageIntentResult>;
+    // @internal
+    insertImageRefusal(input: SurfaceInsertImagePoint): string | null;
     insertLineBreak(): void;
     insertNote(noteKind: 'footnote' | 'endnote'): boolean;
     insertPageBreak(): void;
@@ -3693,12 +3930,14 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
             readonly total: number;
         };
     };
+    leaveSelectedDrawing(command: NavigationCommand, extend?: boolean): boolean;
     moveTo(container: HTMLElement, options?: {
         readonly focus?: boolean;
     }): void;
     // (undocumented)
     navigate(command: NavigationCommand, extend?: boolean): void;
     readonly navigation: SurfaceNavigation;
+    noteDisplayMark(scopeId: string): string | null;
     notePreviewText(scopeId: string): string | null;
     notePropertiesState(): NotePropertiesStateSnapshot | null;
     overlayCoordinates(): SurfaceOverlayCoordinates;
@@ -3750,6 +3989,7 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
     sectionPropertiesAt(paragraphId: string): SectionProperties;
     selectAll(): void;
     selectDrawing(drawingNodeId: string, hostParagraphId: string): boolean;
+    selectDrawingForTyping(): boolean;
     selectDrawingMember(memberNodeId: string | null): boolean;
     selectedText(): string;
     // (undocumented)
@@ -3821,6 +4061,7 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
     splitParagraph(): void;
     // (undocumented)
     state(): PaginatedSurfaceState;
+    stepFontSize(direction: 'increase' | 'decrease'): string | null;
     // (undocumented)
     storyScope(): StoryScope;
     textMeasurer?(): TextMeasurer;
@@ -3839,6 +4080,7 @@ export interface PaginatedSurfaceOptions {
     readonly defaultFontFamily?: string;
     readonly drawingStrings?: DrawingPaintStrings;
     readonly editingMode?: SurfaceEditingMode;
+    readonly fieldDate?: Date;
     readonly fieldResults?: FieldResultsMode;
     readonly fieldShading?: FieldShadingMode;
     readonly fontAlias?: (family: string) => string | undefined;
@@ -4199,6 +4441,9 @@ export function parseChartValue(text: string): number | null | undefined;
 export function parseIsoDate(value: string): Date | null;
 
 // @public
+export function parseMeasurement(text: string, unit: MeasurementUnit): number | null;
+
+// @public
 export function partOfNodeId(session: Pick<TreeDocxSessionView, 'currentPackage' | 'part'> & Partial<Pick<TreeDocxSessionView, 'storyParts'>>, nodeId: string | undefined): OoxmlPart | null;
 
 // @public
@@ -4294,6 +4539,14 @@ export const PX_PER_INCH = 96;
 
 // @internal
 export function readAvailableWidth(bar: HTMLElement, style: CSSStyleDeclaration): number;
+
+// @public
+export function readClipboardForPaste(owner: Node | null, options?: {
+    readonly plainText?: boolean;
+}): Promise<{
+    html: string | null;
+    text: string;
+}>;
 
 // @internal
 export function readColumnGap(style: CSSStyleDeclaration): number;
@@ -4828,13 +5081,13 @@ export interface RulerTick {
 }
 
 // @public
-export type RulerUnit = 'inch' | 'cm';
+export type RulerUnit = MeasurementUnit;
 
 // @public
-export function runChromeExport(editor: Pick<Editor, 'save'> & Partial<Pick<DocxEditorInstance, 'snapshot' | 'getReviewAuthors'>>, format: ChromeExportFormat, handlers?: ChromeExportHandlers, settings?: ChromePrintSettings): Promise<ChromeExportResult>;
+export function runChromeExport(editor: Pick<Editor, 'save'> & Partial<Pick<DocxEditorInstance, 'snapshot' | 'getReviewAuthors' | 'getFieldDate'>>, format: ChromeExportFormat, handlers?: ChromeExportHandlers, settings?: ChromePrintSettings): Promise<ChromeExportResult>;
 
 // @public
-export function runChromePrint(editor: Pick<Editor, 'save'> & Partial<Pick<DocxEditorInstance, 'snapshot' | 'getReviewAuthors'>>, handlers?: ChromeExportHandlers, container?: Document | Element, settings?: ChromePrintSettings): Promise<ChromePrintJob>;
+export function runChromePrint(editor: Pick<Editor, 'save'> & Partial<Pick<DocxEditorInstance, 'snapshot' | 'getReviewAuthors' | 'getFieldDate'>>, handlers?: ChromeExportHandlers, container?: Document | Element, settings?: ChromePrintSettings): Promise<ChromePrintJob>;
 
 // @internal
 export function runImageFilePaste(editor: Pick<DocxEditorInstance, 'surface' | 'canExecuteImageCommand' | 'focus'>, event: ClipboardEvent, insert: (transfer: DataTransfer, at: EditorPointPosition | undefined) => Promise<unknown>, refuse: (reason: string) => void): Promise<void> | null;
@@ -4948,6 +5201,7 @@ export interface SectionProperties {
         readonly heightTwips: number;
         readonly widthTwips: number;
     };
+    readonly rtlGutter?: true;
     // (undocumented)
     readonly titlePage: boolean;
     readonly verticalAlign?: SectionVerticalAlign;
@@ -5022,6 +5276,7 @@ export interface SelectedDrawingOverlayTarget {
     // (undocumented)
     readonly transform: DrawingTransform;
     readonly turn?: OverlayFrameTurn;
+    readonly turnedFrame?: true;
     // (undocumented)
     readonly width: number;
     // (undocumented)
@@ -5297,6 +5552,9 @@ export function shiftMonth(year: number, month: number, delta: 1 | -1): {
 export function showInTopLayer(panel: HTMLElement): boolean;
 
 // @public
+export function shownImagePosition(start: DrawingPositionInput, frameX: number, anchorFrameOrigin: AnchorFrameOrigin | null): DrawingPositionInput;
+
+// @public
 export function sidePanelPane(snapshot: Pick<EditorSnapshot, 'chart' | 'image'>, requested: EditorPaneId): EditorPaneId;
 
 // @public
@@ -5316,6 +5574,9 @@ export function sniffImageMime(bytes: Uint8Array): RenderableImageMime | Preserv
 
 // @public
 export function sourceCropFromCropPercent(crop: ImageCropPercent): SourceCrop;
+
+// @public
+export function specialByAfterKindChange(kind: SpecialIndent, magnitudeTwips: number): number;
 
 // @public
 export type SpecialIndent = 'none' | 'firstLine' | 'hanging';
@@ -5377,9 +5638,31 @@ export interface SurfaceChartOps {
 }
 
 // @public
+export interface SurfaceEmbeddedObjectOps {
+    replaceEmbeddedObject(input: SurfaceEmbeddedObjectReplacement, options: SurfaceReplacementOptions): Promise<ImageIntentResult>;
+    replaceImageTracked(drawingNodeId: string, bytes: Uint8Array, mime: SupportedImageMime, options: SurfaceReplacementOptions): Promise<ImageIntentResult>;
+}
+
+// @public
+export interface SurfaceEmbeddedObjectReplacement {
+    readonly data: Uint8Array;
+    readonly drawingNodeId: string;
+    readonly heightPoints?: number;
+    readonly originalHeightPoints?: number;
+    readonly originalWidthPoints?: number;
+    readonly preview: {
+        readonly data: Uint8Array;
+        readonly mime: SupportedImageMime;
+    };
+    readonly progId?: string;
+    readonly widthPoints?: number;
+}
+
+// @public
 export interface SurfaceEquation {
     // (undocumented)
     readonly end: number;
+    readonly expression: EquationExpression;
     // (undocumented)
     readonly fallbackText: string;
     // (undocumented)
@@ -5486,6 +5769,9 @@ export interface SurfaceIndentAndListOps {
 // @public
 export type SurfaceInsertImageInput = Omit<InsertImageInput, 'decodePort' | 'actorId'>;
 
+// @internal
+export type SurfaceInsertImagePoint = Pick<InsertImageInput, 'paragraphId' | 'offset' | 'replaceDrawingNodeId'>;
+
 // @public
 export interface SurfaceNavigation {
     // (undocumented)
@@ -5551,6 +5837,15 @@ export interface SurfacePointHit {
     readonly x: number;
     // (undocumented)
     readonly y: number;
+}
+
+// @public
+export interface SurfaceReplacementOptions {
+    readonly bind?: (write: () => ImageIntentResult) => ImageIntentResult;
+    readonly commitGuard?: () => boolean;
+    readonly expectedPackageRevision?: number;
+    readonly scope: StoryScope;
+    readonly selectCopy?: () => boolean;
 }
 
 // @public
@@ -5725,6 +6020,8 @@ export interface TextMeasurer {
     caretAdvances?(text: string, style: ResolvedRunStyle): readonly number[] | undefined;
     // @internal
     faceCovers?(text: string, style: ResolvedRunStyle): boolean | undefined;
+    // @internal
+    hasMeasurableFont?(style: ResolvedRunStyle): boolean;
     hasResolvedFont?(style: ResolvedRunStyle): boolean;
     inkBounds?(text: string, style: ResolvedRunStyle): {
         left: number;
@@ -5923,6 +6220,14 @@ export type TrackedChangeFilterMode = 'accept' | 'reject';
 export type TrackedChangePredicate = (revision: ReviewRevisionItem) => boolean;
 
 // @internal
+export interface TrackedPictureReplacement {
+    readonly bytes: Uint8Array;
+    readonly drawingNodeId: string;
+    readonly mime: SupportedImageMime;
+    readonly revision: RevisionAttributionInput;
+}
+
+// @internal
 export function trailingGapCost(width: number, gap: number): number;
 
 // @public
@@ -5932,6 +6237,7 @@ export function trapTabWithin(panel: HTMLElement, event: KeyboardEvent): boolean
 export interface TreeApplyResult {
     // (undocumented)
     readonly committed: boolean;
+    readonly detail?: string;
     // (undocumented)
     readonly opCount: number;
     readonly reason?: TreeBindingRejection | StoryTargetRejection | string;
@@ -5977,6 +6283,8 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
     readonly editable: boolean;
     effectiveRunDefaults(paragraphId: string, runProperties?: readonly RunPropertyLike[]): StyleRunDefaults;
     embeddedFonts(): readonly EmbeddedFont[];
+    // @internal
+    embeddedObjects(): EmbeddedObjectLanes;
     // (undocumented)
     endComposition(): void;
     ensureHyperlinkRelationship(url: string, scope?: StoryScope): string | null;
@@ -6049,6 +6357,9 @@ export const TWIPS_PER_INCH = 1440;
 
 // @public (undocumented)
 export const twipsToInches: (twips: number) => number;
+
+// @public
+export function twipsToMeasurement(twips: number, unit: MeasurementUnit): number;
 
 // @public
 export interface UnsupportedElement {
@@ -6147,6 +6458,9 @@ export function withTabStop(stops: readonly ParagraphTabStop[], stop: ParagraphT
 
 // @public @deprecated (undocumented)
 export const WORD_DEFAULT_FONT: FontConfiguration['defaultFont'];
+
+// @public
+export function writeTextToClipboard(owner: Node | null, text: string): Promise<void>;
 
 // @public
 export const ZOOM_MAX = 5;

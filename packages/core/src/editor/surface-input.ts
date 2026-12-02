@@ -8,18 +8,20 @@
 
 import { chordLetter, isGoToChord, isPlainPasteChord } from './chord-letter.ts';
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
-import type { NavigationCommand } from '@docx-editor.dev/core/layout';
 import { paragraphTextOf } from '@docx-editor.dev/core/store';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 
 type CopyFlavours = ReturnType<PaginatedSurface['copyFlavours']>;
 import { plainTextFromTransfer } from './clipboard-plain-text.ts';
+import { rememberEditorCopy } from './clipboard-editor-copy.ts';
+import { hostWindowOf, isDomNode } from './host-realm.ts';
 import { selectionsEqual, spanSearchRoots } from './dom-selection.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { collapsedAt } from './surface-selection-ops.ts';
 import { paintedTextIn, type CompositionSpanChanges } from './surface-composition-readback.ts';
 import type { ImeDeletionPlan } from './surface-ime-deletion.ts';
 import { historyShortcutOf } from './history-shortcut.ts';
+import { caretKeyCommand } from './caret-key-command.ts';
 import { surfaceCrossNoteRefusal } from './surface-note-story.ts';
 import {
   moveByTabInTable,
@@ -27,24 +29,13 @@ import {
   tabTypesTabInCell,
 } from './surface-table-tab.ts';
 
-const NAVIGATION: Record<string, NavigationCommand> = {
-  ArrowLeft: 'left',
-  ArrowRight: 'right',
-  ArrowUp: 'up',
-  ArrowDown: 'down',
-  Home: 'lineStart',
-  End: 'lineEnd',
-};
-
 /**
  * Whether the keymap answers this key on read-only pages: a selection extended with Shift, or
  * select-all. An unshifted caret key would walk a caret nobody sees, so the browser keeps it
  * and scrolls the document, as it does on any page that is not editable.
  */
 function keySelectsReadOnly(event: KeyboardEvent): boolean {
-  if (NAVIGATION[event.key] || event.key === 'PageUp' || event.key === 'PageDown') {
-    return event.shiftKey;
-  }
+  if (caretKeyCommand(event)) return event.shiftKey;
   return (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a';
 }
 
@@ -73,6 +64,23 @@ const FORMATTING: Record<string, { localName: string; attributes?: Record<string
   i: { localName: 'i' },
   u: { localName: 'u', attributes: { val: 'single' } },
 };
+
+/**
+ * The font size step a Shift-held `>` or `<` asks for, or null for another key.
+ *
+ * The typed character decides first, as `chordLetter` reads letters. The period and comma keys
+ * are a fallback only for a layout whose shifted key types other punctuation, such as `:`. A
+ * key that types a letter is never read by position, so a remapped layout keeps its letter
+ * chords.
+ */
+function fontSizeStepOf(event: KeyboardEvent): 'increase' | 'decrease' | null {
+  if (event.key === '>') return 'increase';
+  if (event.key === '<') return 'decrease';
+  if (/^\p{L}$/u.test(event.key)) return null;
+  if (event.code === 'Period') return 'increase';
+  if (event.code === 'Comma') return 'decrease';
+  return null;
+}
 
 /**
  * Whether this keystroke is one of the Alt-held ACCELERATORS, rather than a character being
@@ -139,6 +147,11 @@ export function createKeyDownHandler(
     // below. Both firing made one keystroke zoom AND rewrite the selection's run properties.
     // A prevented event has an owner, so there is nothing left here to do.
     if (event.defaultPrevented) return;
+    // An active composition owns every key until it ends: Backspace edits the composed text,
+    // Enter and Tab commit it, Escape cancels it. Acting on the key as well ran it twice, so
+    // Backspace that emptied a composition also deleted the committed character before it.
+    // The surface also skips the commit key that follows `compositionend` (`noteKeyDown`).
+    if (event.isComposing) return;
     // Viewing, or pages a refresh holds read-only for a moment.
     const readOnly =
       surface.editingMode() === 'view' ||
@@ -148,7 +161,6 @@ export function createKeyDownHandler(
       event.shiftKey &&
       (event.ctrlKey || event.metaKey) &&
       !event.altKey &&
-      !event.isComposing &&
       hooks.onRequestBookmark?.()
     ) {
       event.preventDefault();
@@ -165,7 +177,6 @@ export function createKeyDownHandler(
       !event.ctrlKey &&
       !event.metaKey &&
       !event.shiftKey &&
-      !event.isComposing &&
       hooks.onToggleFieldCodes
     ) {
       event.preventDefault();
@@ -174,7 +185,6 @@ export function createKeyDownHandler(
     }
     if (
       !event.altKey &&
-      !event.isComposing &&
       ((event.metaKey && !event.ctrlKey && !event.shiftKey && event.key === '8') ||
         (event.ctrlKey &&
           !event.metaKey &&
@@ -252,46 +262,9 @@ export function createKeyDownHandler(
     // Engine-driven navigation owns caret motion in body AND open furniture. Furniture
     // stops come from story-scoped layout geometry (tab advances, projected fields), so
     // the browser never walks a painted `\t` width as if it were model offsets.
-    const command = NAVIGATION[event.key];
+    const command = caretKeyCommand(event);
     if (command) {
-      let scoped: NavigationCommand = command;
-      if (event.key === 'Home' || event.key === 'End') {
-        // Ctrl/Cmd+Home and End address the document rather than the line.
-        if (accel) scoped = event.key === 'Home' ? 'documentStart' : 'documentEnd';
-      } else if (
-        (event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
-        // Word-wise motion: Alt on macOS, Ctrl elsewhere. Both are accepted rather than
-        // sniffing the platform, so a mac keyboard on Linux still behaves.
-        (event.altKey || event.ctrlKey)
-      ) {
-        scoped = event.key === 'ArrowLeft' ? 'wordLeft' : 'wordRight';
-      } else if (event.metaKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
-        // Cmd+Arrow is the LINE gesture on macOS, where most keyboards carry no Home/End
-        // key — binding line motion to those alone left it unreachable, and this branch
-        // fell through to character motion that then preventDefault'd the native one.
-        // Keyed on Cmd specifically, not on `accel`: Ctrl+Arrow is word motion above.
-        scoped = event.key === 'ArrowLeft' ? 'lineStart' : 'lineEnd';
-      } else if (accel && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
-        scoped = event.key === 'ArrowUp' ? 'documentStart' : 'documentEnd';
-      }
-      surface.navigate(scoped, event.shiftKey);
-      event.preventDefault();
-      return;
-    }
-    if (event.key === 'PageUp' || event.key === 'PageDown') {
-      // A page is a real unit here — every caret stop knows its sheet — so this moves ONE
-      // page. Ctrl/Cmd is Word's jump to the document edge. Open furniture stays within the
-      // story stops (single-sheet furniture → document edge of that story).
-      surface.navigate(
-        accel
-          ? event.key === 'PageUp'
-            ? 'documentStart'
-            : 'documentEnd'
-          : event.key === 'PageUp'
-            ? 'pageUp'
-            : 'pageDown',
-        event.shiftKey
-      );
+      surface.navigate(command, event.shiftKey);
       event.preventDefault();
       return;
     }
@@ -320,17 +293,14 @@ export function createKeyDownHandler(
       }
       // In a table cell, Tab and Shift+Tab move between cells; Option+Tab (Ctrl+Tab) types a
       // tab character there.
-      if (tabTypesTabInCell(event) && !event.isComposing) {
+      if (tabTypesTabInCell(event)) {
         if (selectionHeadInTableCell(surface)) {
           // Over several selected cells it does nothing: typing would clear them all.
           if ((surface.state().cellSelection?.cellIds.length ?? 0) <= 1) surface.insertTab();
           event.preventDefault();
           return;
         }
-      } else if (
-        !event.isComposing &&
-        moveByTabInTable(surface, event.shiftKey ? 'previous' : 'next')
-      ) {
+      } else if (moveByTabInTable(surface, event.shiftKey ? 'previous' : 'next')) {
         event.preventDefault();
         return;
       }
@@ -403,6 +373,15 @@ export function createKeyDownHandler(
       surface.toggleRunProperty('vertAlign', {
         val: event.shiftKey ? 'superscript' : 'subscript',
       });
+      event.preventDefault();
+      return;
+    }
+    // Ctrl/Cmd+Shift+> and Ctrl/Cmd+Shift+<: grow and shrink the font one ladder step, each run
+    // from its own size. Matched by `event.code` as well, because the shifted character of
+    // the period and comma keys differs between layouts.
+    const fontStep = accel && event.shiftKey && !event.altKey ? fontSizeStepOf(event) : null;
+    if (fontStep) {
+      surface.stepFontSize(fontStep);
       event.preventDefault();
       return;
     }
@@ -486,6 +465,9 @@ export function createClipboardHandlers(surface: PaginatedSurface): {
   const write = (event: ClipboardEvent, flavours: CopyFlavours): void => {
     event.clipboardData?.setData('text/plain', flavours.text);
     if (flavours.html) event.clipboardData?.setData('text/html', flavours.html);
+    // A menu Paste uses this copy when the browser refuses its clipboard read.
+    const target = event.target;
+    rememberEditorCopy(isDomNode(target) ? hostWindowOf(target) : undefined, flavours);
   };
 
   const onCopy = (event: ClipboardEvent): void => {

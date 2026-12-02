@@ -17,6 +17,7 @@ import { DialogProvider } from './dialog-host';
 import { PopupConfigProvider, type DocxEditorPopups } from './popup-config';
 import { warnFieldResultsChanged } from './field-results-warning';
 import { warnContentLockPolicyChanged } from './content-lock-policy-warning';
+import { warnFieldDateChanged } from './field-date-warning';
 import { warnLockedControlNavigationChanged } from './locked-control-navigation-warning';
 import type { DocxEditorChildren } from '../docx-editor-children';
 import { ChromeDarkContext, useResolvedDark } from './color-mode-context';
@@ -46,6 +47,7 @@ import type {
 } from '@docx-editor.dev/core/contracts/editor';
 import {
   createDocxEditor,
+  defaultMeasurementUnit,
   defaultTableLabel,
   resolveZoomMode,
   resolveRevisionMarkup,
@@ -58,8 +60,10 @@ import type {
   FontConfigurationFragment,
   FontResolver,
   ImageDecodePort,
+  MeasurementUnit,
 } from '@docx-editor.dev/core/editor';
 import { useTranslation, type TranslationKey } from '../i18n';
+import { MeasurementUnitContext } from './measurement-unit-context';
 import { DocxEditorContext, ReviewRailContext, type ReviewRailRegistry } from './context';
 import type { useDocxEditor } from './context';
 import {
@@ -114,6 +118,14 @@ export interface DocxEditorRootProps {
    * For UI translations, wrap Root and its chrome in LocaleProvider with an i18n catalog.
    */
   locale?: string;
+  /**
+   * The unit the chrome shows lengths in: the Paragraph, Page Setup, and header and footer
+   * distance fields, and the rulers when they have no `unit` of their own. Omitted, it follows
+   * `locale`, else the `_lang` of the catalog from `LocaleProvider`: inches for `en-US`, a bare
+   * `en`, or neither, and centimeters for most others (see `defaultMeasurementUnit`). Display
+   * only: the document and dialog field values stay in twips. Changes apply without a remount.
+   */
+  measurementUnit?: MeasurementUnit;
   /** Live drawing and form-control labels; defaults to the active catalogue. */
   translate?: (key: string, params?: Record<string, string | number>) => string;
   /**
@@ -161,6 +173,16 @@ export interface DocxEditorRootProps {
    * with a collaboration module.
    */
   fieldResults?: FieldResultsMode;
+  /**
+   * Show DATE and TIME fields that have a `\@` date-time picture at this moment, in its local time.
+   * The saved document keeps the saved results. Print and PDF export from the File menu pass the
+   * date to the PDF handler as `ChromeExportView.fieldDate`. Absent (the default), fields show
+   * their saved results. Read once, when the editor is created: a later
+   * change to a different time is ignored, with a development warning. A new `Date` with the same
+   * time does nothing. Refused with a `TypeError` when it is not a valid `Date`, or with
+   * `fieldResults: 'editable'`.
+   */
+  fieldDate?: Date;
   /**
    * Opt-in relaxation of content-control locks. With `allowFormattingInLockedContent: true`,
    * readers can format `contentLocked` and `sdtContentLocked` controls while their text stays
@@ -286,6 +308,7 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
     fontShaping,
     author,
     locale,
+    measurementUnit,
     translate,
     mode,
     zoom,
@@ -296,7 +319,7 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
     children,
   } = props;
   const chromeDark = useResolvedDark(colorMode);
-  const { t: catalogT } = useTranslation();
+  const { t: catalogT, lang: catalogLang } = useTranslation();
   const defaultTranslate = useCallback(
     (key: string, params?: Record<string, string | number>) =>
       catalogT(key as TranslationKey, params),
@@ -315,6 +338,8 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
   const [editor, setEditor] = useState<DocxEditorInstance | null>(null);
   /** The `fieldResults` the current instance was created with. */
   const createdFieldResults = useRef(props.fieldResults);
+  /** The `fieldDate` the current instance was created with. */
+  const createdFieldDate = useRef(props.fieldDate);
   /** The `contentLockPolicy` the current instance was created with. */
   const createdContentLockPolicy = useRef(props.contentLockPolicy);
   /** The `lockedControlNavigation` the current instance was created with. */
@@ -347,6 +372,7 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
     // FIRST paint is already styled — no kind-coloured frame.
     const declaredStyles = revisionStyleRegistry.current();
     createdFieldResults.current = p.fieldResults;
+    createdFieldDate.current = p.fieldDate;
     createdContentLockPolicy.current = p.contentLockPolicy;
     createdLockedControlNavigation.current = p.lockedControlNavigation;
     const instance = createDocxEditor({
@@ -360,6 +386,7 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
       ...(p.revisionMarkup !== undefined ? { revisionMarkup: p.revisionMarkup } : {}),
       ...(p.reviewDisplayMode !== undefined ? { reviewDisplayMode: p.reviewDisplayMode } : {}),
       ...(p.fieldResults !== undefined ? { fieldResults: p.fieldResults } : {}),
+      ...(p.fieldDate !== undefined ? { fieldDate: p.fieldDate } : {}),
       ...(p.contentLockPolicy !== undefined ? { contentLockPolicy: p.contentLockPolicy } : {}),
       ...(p.lockedControlNavigation !== undefined
         ? { lockedControlNavigation: p.lockedControlNavigation }
@@ -513,6 +540,11 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
     if (editor) warnFieldResultsChanged(createdFieldResults.current, props.fieldResults);
   }, [editor, props.fieldResults]);
 
+  // Compared by time, so an inline `new Date(...)` re-created on each render does not warn.
+  useEffect(() => {
+    if (editor) warnFieldDateChanged(createdFieldDate.current, props.fieldDate);
+  }, [editor, props.fieldDate]);
+
   // Compared by value, so an inline policy object re-created on each render does not warn.
   useEffect(() => {
     if (editor)
@@ -599,6 +631,18 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
     return () => unsupportedRegistry.connect(null);
   }, [unsupportedRegistry, editor]);
 
+  // The catalog language stands in for a missing `locale`, so `i18n={de}` alone shows
+  // centimeters in German number format. A stray unit from plain JavaScript falls back too.
+  const lengthLocale = locale ?? catalogLang;
+  const lengthUnit =
+    measurementUnit === 'inch' || measurementUnit === 'cm'
+      ? measurementUnit
+      : defaultMeasurementUnit(lengthLocale);
+  const measurement = useMemo(
+    () => ({ unit: lengthUnit, locale: lengthLocale }),
+    [lengthUnit, lengthLocale]
+  );
+
   return (
     // The resolved colour mode, for the parts that put `.docx-editor` on themselves.
     <ChromeDarkContext.Provider value={chromeDark}>
@@ -616,7 +660,10 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
                       {/* Outside the picture insert, which shows its refusal through the registry. */}
                       <PopupConfigProvider value={props.popups}>
                         <ImageInsertProvider>
-                          <DialogProvider popups={props.popups}>{children}</DialogProvider>
+                          {/* Around the dialogs, which show lengths in this unit. */}
+                          <MeasurementUnitContext.Provider value={measurement}>
+                            <DialogProvider popups={props.popups}>{children}</DialogProvider>
+                          </MeasurementUnitContext.Provider>
                         </ImageInsertProvider>
                       </PopupConfigProvider>
                     </ContentControlProvider>

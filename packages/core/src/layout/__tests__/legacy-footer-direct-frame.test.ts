@@ -55,11 +55,8 @@ test('direct PAGE frame formatting shares the empty anchor band and retains the 
       expect(spans.map((span) => span.text).join('')).toBe(String(pageNumber));
       expect((left + right) / 2).toBeCloseTo(218, 4);
       expect(anchor.box.y).toBe(0);
-      expect(projected.flowHeight).toBeCloseTo(
-        Math.max(first.box.y + first.box.height, anchor.box.height),
-        4
-      );
-      expect(projected.flowHeight).toBeLessThan(first.box.height + anchor.box.height);
+      // The frame takes no room in the story, which reserves its anchor's height.
+      expect(projected.flowHeight).toBeCloseTo(anchor.box.height, 4);
       expect(first.paragraphId).not.toBe(anchor.paragraphId);
     }
     expect(serializeOoxmlPart(part)).toBe(before);
@@ -85,14 +82,28 @@ test('unsupported direct footer decorations and paragraph geometry retain ordina
     content.replace('w:firstLine="720"', 'w:hanging="720"'),
     content.replace('w:firstLine="720"', 'w:firstLine="-720"'),
     content.replace('w:firstLine="720"', 'w:firstLine="8000"'),
-    content.replace('w:firstLine="720"', 'w:firstLine="720" w:left="200"'),
-    content.replace('w:line="360"', 'w:before="200" w:line="360"'),
     content.replace(frame, frame + '<w:pBdr><w:bottom w:val="single"/></w:pBdr>'),
-    content.replace('</w:pPr></w:p>', '</w:pPr><w:r><w:t>Footer note</w:t></w:r></w:p>'),
-    content.replace(' PAGE ', ' NUMPAGES '),
   ]) {
     const story = layoutHeaderFooterStory(partOf(xml), 400, measurer, 'unsupported');
     expect(story.fragments[1]!.box.y).toBeGreaterThan(0);
+  }
+});
+
+test('indents, spacing, another field or text beside it keep a self-sized frame out of flow', () => {
+  for (const xml of [
+    content.replace('w:firstLine="720"', 'w:firstLine="720" w:left="200"'),
+    content.replace('w:line="360"', 'w:before="200" w:line="360"'),
+    content.replace('</w:pPr></w:p>', '</w:pPr><w:r><w:t>Footer note</w:t></w:r></w:p>'),
+    content.replace(' PAGE ', ' NUMPAGES '),
+  ]) {
+    const [number, anchor] = layoutHeaderFooterStory(
+      partOf(xml),
+      400,
+      measurer,
+      'beside'
+    ).fragments;
+    expect(number!.kind === 'paragraph' && number!.outOfFlow).toBe(true);
+    expect(anchor!.box.y).toBe(0);
   }
 });
 

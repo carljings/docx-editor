@@ -91,7 +91,45 @@
     "linkedTextBoxPaste": "リンクされたテキスト ボックスにはテキストを貼り付けられません。貼り付けるには、テキスト内にカーソルを置いてください。",
     "textBoxPicturePaste": "テキスト ボックスにはテキストのみを入力できます。テキストだけを貼り付けるには、書式なしで貼り付けてください。",
     "shapePasteText": "この図形には貼り付け先のテキストがありません。貼り付けるには、テキスト内にカーソルを置いてください。",
-    "textBoxPaste": "このテキスト ボックスのテキストは編集できません。貼り付けるには、テキスト内にカーソルを置いてください。"
+    "textBoxPaste": "このテキスト ボックスのテキストは編集できません。貼り付けるには、テキスト内にカーソルを置いてください。",
+    "equationMatrix": "この行列は配置、間隔、またはプレースホルダーの設定に線形形式がないため、線形形式で編集できません。",
+    "equationMatrixCell": "セルに & や @、または対応のないかっこなどのテキストが含まれているため、この行列は線形形式で編集できません。",
+    "equationMatrixDelimiter": "区切り記号は、行列を囲む 1 組のかっこで、ほかの区切り記号の設定がない場合にのみ線形形式で編集できます。",
+    "equationMatrixFence": "これらの区切り文字は線形形式で編集できません。行列を囲むには、()、[]、||、または ‖‖ を使用してください。",
+    "equationMatrixNotationText": "テキストに行列を開始する ■( または \\matrix( が含まれているため、この数式は線形形式で編集できません。",
+    "equationMatrixRagged": "行列のすべての行のセル数をそろえてください。",
+    "equationTooLarge": "この数式は大きすぎます。入れ子や繰り返しの部分を減らしてください。",
+    "equationTextTooLong": "この数式は長すぎます。512 文字以内にしてください。",
+    "equationMatrixTooLarge": "行列は最大 64 行 64 列までです。",
+    "equationTooLargeToEdit": "この数式は大きすぎるため、線形形式で編集できません。",
+    "imageTrackedReplace": "この画像は提案として置き換えられません",
+    "pictureInsertFieldResult": "フィールドの結果の中には画像を挿入できません。カーソルをフィールドの外に置いてください。",
+    "pictureInsertForeign": "ここでは別の作成者の提案の中に画像を配置できません。カーソルをリンクまたはコンテンツ コントロールの外に移動してください。",
+    "pictureInsertRefused": "ここには画像を挿入できません。カーソルを移動してください。",
+    "pictureInvalid": "画像が有効な PNG、JPEG、GIF、BMP、または WebP 画像ではありません。",
+    "previewInvalid": "プレビューが有効な PNG、JPEG、GIF、BMP、または WebP 画像ではありません。",
+    "trackedAuthor": "提案モードには作成者名が必要です。変更を提案するには作成者を設定してください。",
+    "tocReadOnly": "目次は自動生成されるため、編集できません。",
+    "tocBlock": "これは目次の中に入ります。先にこの行の後に段落を追加してください。",
+    "pictureInsertPosition": "ここには画像を配置できません。カーソルをフィールドまたは注の参照から離してください。",
+    "pictureInsertTableCell": "表のセル内のテキストの途中には画像を挿入できません。カーソルをセルのテキストの先頭または末尾に移動してください。",
+    "editingModeChanged": "編集モードが変更されました。コマンドをもう一度実行してください。",
+    "replaceFieldResult": "提案モードでは、フィールドの結果の中で置換を提案できません。",
+    "replacePosition": "提案モードでは、この位置で置換を提案できません。",
+    "replaceCrowded": "提案モードでは、画像とオブジェクトが 128 個を超える段落や内容が多すぎる大きな段落で置き換えを提案できません。編集モードで置き換えてください。",
+    "replaceNoPosition": "このオブジェクトにはテキスト内の独自の位置がないため、提案モードでは置き換えを提案できません。",
+    "replacePictureControl": "画像コンテンツ コントロールは 1 つの画像を保持するため、提案モードでは置き換えを提案できません。",
+    "objectOwner": "このパーツ内のオブジェクトは新しいデータ パーツを持てません。",
+    "objectTooLarge": "このオブジェクトのマークアップは大きすぎるか入れ子が深すぎるため、書き直せません。",
+    "replaceUnresolved": "このオブジェクトは外部または存在しないパーツを参照しているため、提案モードではコピーを提案できません。",
+    "objectNoPartName": "パッケージに新しいデータ パーツ用の空き名がありません。",
+    "objectRelationships": "このオブジェクトを含むパーツのリレーションシップを書き込めません。",
+    "objectNoParts": "このオブジェクトには置き換えるプレビューとデータがありません。",
+    "objectTrackedDeletion": "このオブジェクトは変更履歴付きの削除のため、置き換えられません。",
+    "textComposing": "テキストを入力変換中です。終了後にもう一度お試しください。",
+    "objectMoveSource": "このオブジェクトは変更履歴付きの移動元のため、置き換えられません。",
+    "replaceMoveDestination": "提案モードでは、変更履歴付きの移動の中で置き換えを提案できません。編集モードで置き換えてください。",
+    "objectLinked": "リンクされたオブジェクトは外部の参照先を保持するため、置換できません。"
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",
@@ -267,7 +305,9 @@
     "decrease": "フォント サイズを小さくする",
     "increase": "フォント サイズを大きくする",
     "label": "フォント サイズ",
-    "listLabel": "フォント サイズの一覧"
+    "listLabel": "フォント サイズの一覧",
+    "decreaseShortcut": "フォント サイズを小さくする (Ctrl+Shift+<)",
+    "increaseShortcut": "フォント サイズを大きくする (Ctrl+Shift+>)"
   },
   "zoom": {
     "ariaLabel": "ズーム: {label}",
@@ -370,7 +410,17 @@
         "a5": "A5 (5.83\" × 8.27\")",
         "b5": "B5 (6.93\" × 9.84\")",
         "executive": "Executive (7.25\" × 10.5\")"
-      }
+      },
+      "pageSizeNames": {
+        "letter": "Letter",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})"
     },
     "watermark": {
       "title": "透かし",
@@ -480,7 +530,9 @@
       "tabLeaderUnderscore": "下線",
       "tabEmpty": "タブ位置が設定されていません。",
       "tabPositionLabel": "{position} in",
+      "tabPositionLabelCm": "{position} cm",
       "tabRemoveAt": "{position} インチのタブ位置をクリア",
+      "tabRemoveAtCm": "{position} センチメートルのタブ位置をクリア",
       "refused": "この位置には指定した値を適用できません。",
       "tabMixed": "選択した段落のタブ位置は統一されていません。",
       "mixed": "複数の値",
@@ -514,6 +566,10 @@
       "oneCell": "2 つ以上のセルに分割してください",
       "submit": "分割"
     }
+  },
+  "units": {
+    "inch": "in",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "不明",
@@ -881,7 +937,7 @@
   "equationPopup": {
     "title": "数式の編集",
     "inputLabel": "数式（行形式）",
-    "placeholder": "数式を入力",
+    "placeholder": "数式を入力（例: \\matrix(a&b@c&d)）",
     "apply": "適用",
     "delete": "削除",
     "refused": "数式を適用できませんでした。構文を確認して、もう一度お試しください。"
@@ -1006,7 +1062,8 @@
     "leftIndent": "左インデント",
     "rightIndent": "右インデント",
     "topMargin": "上余白",
-    "bottomMargin": "下余白"
+    "bottomMargin": "下余白",
+    "tabStop": "タブ位置: {alignment}、{position}"
   },
   "loading": {
     "label": "読み込み中"
@@ -1030,6 +1087,7 @@
     "scopeDocument": "文書全体",
     "scopeSection": "このセクション",
     "previewFallback": "脚注",
+    "openHint": "ダブルクリックして開く",
     "chromeAriaLabel": "脚注の編集",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "脚注",

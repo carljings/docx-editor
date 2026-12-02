@@ -6,6 +6,7 @@ import { DRAWING_CLIPBOARD_REASONS } from './surface-drawing-clipboard.ts';
 import { CHART_CLIPBOARD_REASON, fragmentRefusalOf } from './clipboard-object-selection.ts';
 import { fragmentFromHtml } from './clipboard-fragment-codec.ts';
 import { FIELD_CODE_INPUT_REFUSAL } from './surface-field-code-input.ts';
+import { TOC_READ_ONLY_REFUSAL } from './surface-toc-ranges.ts';
 import { execReplaceMatch } from './docx-editor-replace-match.ts';
 import { execReplaceAcceptedText } from './docx-editor-replace-accepted-text.ts';
 import { execReplaceAllMatches } from './docx-editor-replace-all.ts';
@@ -51,6 +52,7 @@ import { isTableEditorCommand, planTableCommand } from './table-command-plan.ts'
 import { suggestingAuthorOf } from './table-cell-structure-plan.ts';
 import {
   execImageCommand,
+  isAsyncImageCommand,
   isImageCommand,
   resolveSelectedDrawingRecord,
 } from './docx-editor-images.ts';
@@ -90,6 +92,14 @@ export function execEditorCommand(
       const resolved = resolveMarkAttr(command);
       if (!resolved.ok) return { ok: false, code: resolved.code, reason: resolved.reason };
       const refused = mounted.setRunProperty(resolved.localName, resolved.attributes);
+      if (refused) return runFormatRefusal(refused);
+      break;
+    }
+    case 'increaseFontSize':
+    case 'decreaseFontSize': {
+      const refused = mounted.stepFontSize(
+        command.type === 'increaseFontSize' ? 'increase' : 'decrease'
+      );
       if (refused) return runFormatRefusal(refused);
       break;
     }
@@ -397,7 +407,7 @@ export function execEditorCommand(
     case 'insertText':
       mounted.type(command.text);
       if (
-        mounted.state().lastRejection === 'the table of contents is generated and read-only' ||
+        mounted.state().lastRejection === TOC_READ_ONLY_REFUSAL ||
         mounted.state().lastRejection === FIELD_CODE_INPUT_REFUSAL
       ) {
         return { ok: false, code: 'invalidArgs', reason: mounted.state().lastRejection! };
@@ -682,7 +692,7 @@ export function execEditorCommand(
       return { ok: true, changed: false };
     }
     default:
-      if (isImageCommand(command)) {
+      if (isImageCommand(command) || isAsyncImageCommand(command)) {
         return execImageCommand(mounted, command, options?.editor);
       }
       if (isShapeFormatCommand(command)) return execShapeFormatCommand(mounted, command);

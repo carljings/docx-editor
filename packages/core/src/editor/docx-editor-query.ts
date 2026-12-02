@@ -18,6 +18,7 @@ import {
 import { contentControlsOf, contentControlAtOf } from './content-controls.ts';
 import { chartDataOf, chartFormatOf } from './chart-commands.ts';
 import { sectionFurnitureOf } from './docx-editor-hf.ts';
+import { embeddedObjectContentOf, embeddedObjectsOf } from './embedded-objects.ts';
 
 /** Shared query answers, including typed empty results for unsupported reads. */
 export function queryEditorDocument<K extends keyof EditorQueries>(
@@ -79,6 +80,13 @@ export function queryEditorDocument<K extends keyof EditorQueries>(
       return (surface?.bookmarkEditing.list() ?? []) as unknown as EditorQueryResults[K];
     case 'chartData':
       return chartDataOf(
+        surface,
+        (query as { drawingNodeId?: string }).drawingNodeId
+      ) as EditorQueryResults[K];
+    case 'embeddedObjects':
+      return embeddedObjectsOf(surface) as EditorQueryResults[K];
+    case 'embeddedObject':
+      return embeddedObjectContentOf(
         surface,
         (query as { drawingNodeId?: string }).drawingNodeId
       ) as EditorQueryResults[K];

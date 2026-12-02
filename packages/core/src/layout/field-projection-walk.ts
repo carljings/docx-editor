@@ -5,6 +5,7 @@ import {
   recordHiddenMarkup,
 } from './revision-markup-projection.ts';
 import { tocLinkCascader } from './toc-link-formatting.ts';
+import type { DisplayWalkInput } from './field-display-input.ts';
 import { captureFieldResult } from './field-result-capture.ts';
 import { finishParagraphPieces } from './field-projection-finish.ts';
 import { breakPieceFields, hardBreakPieceFields } from './text-wrapping-break-clear.ts';
@@ -18,7 +19,6 @@ import {
   hasLegacyFormFieldData,
   isFldSimple,
   projectOmmlAtom,
-  type DocumentProperties,
   type OoxmlElement,
   type OoxmlNode,
   type OoxmlProperty,
@@ -41,27 +41,24 @@ import {
   resetFieldParseState,
 } from './field-instruction.ts';
 import { isInsideOpenFieldInstruction } from './field-instruction-scope.ts';
-import { type BodyPageFieldContext, type FieldPageContext } from './field-page-furniture.ts';
-import { projectSimpleFieldResult } from './field-simple-result.ts';
-import { createNestedPageTracker } from './field-nested-page.ts';
+import { projectSimpleFieldResult, simpleFieldPieceExtras } from './field-simple-result.ts';
 import {
-  modelTextOfRunChild,
-  hyphenDisplayOf,
-  runPropertiesOf,
-  type RunPropertyCascader,
-} from './field-run-text.ts';
+  appendNestedPageResult,
+  createNestedPageTracker,
+  nestedPageArming,
+} from './field-nested-page.ts';
+import { modelTextOfRunChild, hyphenDisplayOf, runPropertiesOf } from './field-run-text.ts';
 import { captureInstructionSpecs, formControlMarkerOf } from './field-form.ts';
-import type { RefFieldContext } from './field-ref.ts';
-import { synthesizeAtomicField } from './field-synthesis.ts';
+import {
+  captureSeparatedInstruction,
+  noteInstructionLanguage,
+  synthesizeAtomicField,
+} from './field-synthesis.ts';
 import { isSymbolRunChild, symbolGlyphOf, symbolRunStyle } from './symbol-run.ts';
 import {
   appendModelRange,
   positionalTabOf,
   type FieldAwarePiece,
-  type FieldLinkProjector,
-  type HyperlinkProjector,
-  type MutableChangeSite,
-  type MutableModelRange,
   capturedResultAttribution,
   projectedPieceFields,
   removedSiteRecorder,
@@ -69,19 +66,23 @@ import {
   type PendingFieldProjection,
   type PieceEmitExtras,
 } from './field-pieces.ts';
-import type { InlineDrawingLayoutContext } from './drawing-layout.ts';
 import { isRunDrawingAtom, runDrawingAtomPlan } from './field-drawing-atom.ts';
 import { captureFieldResultDrawing, emitAtomicFieldResult } from './field-result-drawings.ts';
 import { legacyCheckboxAccessibleName } from '../store/package/legacy-checkbox-accessibility.ts';
 import { legacyFormFieldDataOf } from '../store/package/field-nodes.ts';
 import { plainRefSpec } from './field-ref-parse.ts';
 import { fieldProjectionSpansOf } from './field-projection-spans.ts';
-import { markSavedResultPieces, savedSimpleResultLink } from './field-saved-result.ts';
+import {
+  isSimpleFormText,
+  markSavedResultPieces,
+  savedSimpleResultLink,
+} from './field-saved-result.ts';
+import { markSimpleFormTextResult, withFormTextPlaceholder } from './fixed-width-spaces.ts';
 import {
   emptyNamespaceScope,
   namespaceScopeForNode,
 } from '../store/package/drawing-projection-walk.ts';
-import { isProjectableNoteAtom, noteAtomPiece, type NoteMarkContext } from './note-projection.ts';
+import { isProjectableNoteAtom, noteAtomPiece } from './note-projection.ts';
 import {
   DEFAULT_REVISION_DISPLAY_MODE,
   NO_REVISIONS,
@@ -92,11 +93,9 @@ import {
   revisionsVisible,
   withRevision,
   type RevisionAttribution,
-  type RevisionAuthorFilter,
-  type RevisionDisplayMode,
 } from './revision-projection.ts';
 import { resolvedFormatChangeOf } from './revision-formatting-projection.ts';
-import { resolveRunStyle, type ResolvedRunStyle, type ThemeFonts } from './run-style.ts';
+import { resolveRunStyle, type ResolvedRunStyle } from './run-style.ts';
 import { equationAtom } from './equation-piece.ts';
 import { createBidiDirectiveStack } from './bidi-directives.ts';
 import type { SpanLinkRecord } from './semantic-records.ts';
@@ -106,27 +105,28 @@ import {
 } from '../store/package/content-control-walk.ts';
 
 /** Internal view projection; the public field-reader signature stays unchanged. @internal */
-export function unmergedPiecesOfParagraphForDisplay(
-  paragraph: OoxmlNode,
-  inheritedRunProperties: readonly OoxmlProperty[] = [],
-  pageContext?: FieldPageContext,
-  cascadeRuns?: RunPropertyCascader,
-  projectLink?: HyperlinkProjector,
-  noteMarks?: NoteMarkContext,
-  displayMode: RevisionDisplayMode = DEFAULT_REVISION_DISPLAY_MODE,
-  deletedRanges?: MutableModelRange[],
-  inlineDrawingLayout?: InlineDrawingLayoutContext,
-  themeFonts?: ThemeFonts,
-  projectFieldLink?: FieldLinkProjector,
-  documentProperties?: DocumentProperties,
-  bodyPageFields: BodyPageFieldContext | false = false,
-  refFields?: RefFieldContext,
-  authorFilter?: RevisionAuthorFilter,
-  showFieldCodes = false,
-  fieldCodeRanges?: readonly import('./field-code-toc.ts').FieldCodeRange[],
-  tocLinkStyleRanges?: readonly import('./toc-link-formatting.ts').TocLinkRange[],
-  changeSites?: MutableChangeSite[]
-): FieldAwarePiece[] {
+export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): FieldAwarePiece[] {
+  const {
+    paragraph,
+    inheritedRunProperties = [],
+    pageContext,
+    cascadeRuns: authoredCascade,
+    projectLink,
+    noteMarks,
+    displayMode = DEFAULT_REVISION_DISPLAY_MODE,
+    deletedRanges,
+    inlineDrawingLayout,
+    themeFonts,
+    projectFieldLink,
+    documentProperties,
+    bodyPageFields = false,
+    refFields,
+    authorFilter,
+    showFieldCodes = false,
+    fieldCodeRanges,
+    tocLinkStyleRanges,
+    changeSites,
+  } = input;
   if (paragraph.kind === 'textValue') return [];
   if (paragraph.kind !== 'paragraph') return [];
   const recordRemoved = removedSiteRecorder(changeSites, displayMode, authorFilter);
@@ -135,8 +135,12 @@ export function unmergedPiecesOfParagraphForDisplay(
 
   const pieces: FieldAwarePiece[] = [];
   let offset = 0;
-  cascadeRuns = tocLinkCascader(cascadeRuns, showFieldCodes ? undefined : tocLinkStyleRanges, () =>
-    pending?.atomic ? pending.atomStart : offset
+  /** A `w:fldSimple` unit's offset while its result projects, after `offset` has moved past it. */
+  let simpleUnitStart: number | null = null;
+  const cascadeRuns = tocLinkCascader(
+    authoredCascade,
+    showFieldCodes ? undefined : tocLinkStyleRanges,
+    () => (pending?.atomic ? pending.atomStart : (simpleUnitStart ?? offset))
   );
   /** The link the walk is currently inside, so every piece it emits is tagged with it. */
   let currentLink: SpanLinkRecord | undefined;
@@ -543,6 +547,7 @@ export function unmergedPiecesOfParagraphForDisplay(
       }
 
       if (isInstrText(grand)) {
+        if (pending) noteInstructionLanguage(pending, field, grand, props);
         ingestInstrTextBounded(field, grand, budget, runDepth + 1);
         continue;
       }
@@ -552,20 +557,8 @@ export function unmergedPiecesOfParagraphForDisplay(
         const separateLevel = field.nesting;
         const match = onFldCharSeparate(field);
         if (outermostSeparate && pending) {
-          // Capture the allowlisted kind whether or not a page context is present. With one
-          // (header/footer) the flush projects the live value; without one (body) it paints a
-          // placeholder the kind marks, and document finalize substitutes the page's value.
-          // The `\#` picture and `\*` number format ride along: they decide how it renders.
-          pending.kind = match?.kind ?? null;
-          pending.pageSwitches = match ?? {};
-          // Capture the SYMBOL / HYPERLINK / form-field spec while the machine still holds the
-          // raw instruction (`onFldCharEnd` resets the buffer before the flush reads anything).
-          // Nesting overflow refuses exactly as PAGE projection does: a >4-deep hostile field
-          // must not synthesize output from whatever outer fragments the buffer kept.
-          const effective = effectiveFieldInstruction(field);
-          if (!pending.kind && !effective.overflow && !field.nestingOverflow) {
-            captureInstructionSpecs(pending, effective.instruction);
-          }
+          captureSeparatedInstruction(pending, field, match, displayMode);
+          if (pending.formText) pending.placeholderEnd = offset;
           // Prefer separate-run style until a measurable result run donates one.
           pending.props = props;
           pending.style = style;
@@ -577,8 +570,11 @@ export function unmergedPiecesOfParagraphForDisplay(
           // duplicates at the tracked level. Overflowed nesting never arms — projection would
           // be replacing content the atom parser already demoted. A field inside an enclosing
           // instruction never arms: its value feeds that instruction and is not displayed.
-          const displayed = pageContext && !isInsideOpenFieldInstruction(field);
-          nestedPage.onSeparate(displayed ? match : null, separateLevel);
+          // A formula over a PAGE operand that is not a number keeps its cached result. In the
+          // body the tracker arms deferred, for document finalize.
+          const shown = !isInsideOpenFieldInstruction(field);
+          const arming = nestedPageArming(match, shown, pageContext, bodyPageFields);
+          nestedPage.onSeparate(arming, separateLevel);
         }
         continue;
       }
@@ -599,7 +595,7 @@ export function unmergedPiecesOfParagraphForDisplay(
         // pair nested in a tracked result cannot clear tracking mid-field.
         const appendedLive = nestedPage.onEnd(field.nesting, pageContext);
         if (appendedLive !== null && pending?.atomic) {
-          pending.cachedText += appendedLive;
+          appendNestedPageResult(pending, nestedPage, appendedLive);
         }
         onFldCharEnd(field);
         if (outermostEnd) {
@@ -742,6 +738,7 @@ export function unmergedPiecesOfParagraphForDisplay(
         if (fieldSuppressed) {
           if (pending.atomic && nestedPage.active) nestedPage.noteResult(false);
           if (!pending.atomic) {
+            if (pending.placeholderEnd === offset) pending.placeholderEnd += modelWidth;
             offset += modelWidth;
             pending.bufferOffset = offset;
           }
@@ -756,7 +753,7 @@ export function unmergedPiecesOfParagraphForDisplay(
             // link — exactly like the ordinary result branch: when the atom's first visible
             // result content is the nested digits wrapped in `w:ins` or `w:hyperlink`, the
             // live value that replaces them must paint attributed and linked the same way.
-            nestedPage.noteResult(!style.hidden);
+            nestedPage.noteResult(!style.hidden, hyphen?.measureText ?? text);
             if (style.hidden) continue;
             donateResultCapture(text);
             continue;
@@ -769,6 +766,8 @@ export function unmergedPiecesOfParagraphForDisplay(
 
         // Demoted field: result text is ordinary addressable content.
         if (style.hidden || pending.hidesResult) {
+          // Text that is not shown does not end the placeholder that opens a FORMTEXT result.
+          if (pending.placeholderEnd === offset) pending.placeholderEnd += modelWidth;
           offset += modelWidth;
           pending.bufferOffset = offset;
           continue;
@@ -783,7 +782,7 @@ export function unmergedPiecesOfParagraphForDisplay(
         // stack. The walk is STILL inside the wrapper here, so the live stack is the right one,
         // unlike the atomic flush, which runs after the walk has left it. The link matters for
         // the same reason: a demoted field inside a `w:hyperlink` lost its href here once.
-        pending.buffered.push({
+        const result: FieldAwarePiece = {
           text,
           style,
           start: offset,
@@ -795,16 +794,11 @@ export function unmergedPiecesOfParagraphForDisplay(
           // EVERY buffered result piece is a field's displayed result — a demoted
           // (unterminated) field's cache shades exactly like a FORMTEXT's editable one.
           fieldAtom: { formField: pending.formField },
-        });
+        };
+        pending.buffered.push(...withFormTextPlaceholder(pending, result));
         offset += modelWidth;
         pending.bufferOffset = offset;
         continue;
-      }
-
-      // Covered by a closed atomic field we already committed — should not reach here
-      // because those nodes are skipped via the begin→end control flow. Still guard.
-      if (coveredIds.has(grand.id) && openAtomicBeginId === null && atomBeginIds.size > 0) {
-        // Node belongs to a later/earlier atom; if we're between fields, skip chrome only.
       }
 
       pushRunContent(grand, props, style);
@@ -857,6 +851,7 @@ export function unmergedPiecesOfParagraphForDisplay(
     // content is. It keeps its model unit and paints nothing; the outer saved result shows.
     if (pending?.atomic && isInsideOpenFieldInstruction(field)) return;
 
+    simpleUnitStart = start;
     const projected = projectSimpleFieldResult({
       simple,
       depth,
@@ -874,17 +869,14 @@ export function unmergedPiecesOfParagraphForDisplay(
       bodyPageFields,
       ...(refFields ? { refFields } : {}),
     });
+    simpleUnitStart = null;
     if (!projected) return;
     // `w:ffData` is a `w:fldChar` payload, so a simple field is never a legacy form field. A body
     // page field carries its kind so document finalize substitutes the page's value.
-    push(projected.text, projected.props, projected.style, true, start, start + 1, {
-      fieldAtom: {
-        formField: false,
-        ...(projected.pageField ? { pageField: projected.pageField } : {}),
-        ...(projected.pageRef ? { pageRef: projected.pageRef } : {}),
-      },
-      ...(projected.link ? { linkOverride: projected.link } : {}),
-    });
+    const first = pieces.length;
+    const { text, props, style } = projected;
+    push(text, props, style, true, start, start + 1, simpleFieldPieceExtras(projected));
+    if (isSimpleFormText(simple)) markSimpleFormTextResult(pieces, first, start);
   };
 
   /**
@@ -904,6 +896,7 @@ export function unmergedPiecesOfParagraphForDisplay(
     currentLink = savedSimpleResultLink(simple, previousLink, projectFieldLink);
     for (const inner of simple.children) processInline(inner, depth + 1, scope, containerDepth + 1);
     currentLink = previousLink;
+    if (isSimpleFormText(simple)) markSimpleFormTextResult(pieces, first, resultStart);
     markSavedResultPieces(pieces, first, resultStart, offset);
   };
 

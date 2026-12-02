@@ -26,6 +26,7 @@ import {
   runBorderStrokesForLine,
   spacedTableFrameBorders,
   tableSpacingShadingRegions,
+  regionCutClipBox,
   type BlockFragmentRecord,
   type LayoutBox,
   type SemanticSpanVisit,
@@ -52,6 +53,7 @@ import { markerMarkBox, markerRevisions } from './marker-markup.ts';
 import * as pane from './markup-pane.ts';
 import { ImageWriter } from './images.ts';
 import { paintEquation } from './equations.ts';
+import { HIGHLIGHTS } from './highlight-colors.ts';
 import { groupMemberStoryOf, openMemberClip } from './group-text.ts';
 
 /**
@@ -179,24 +181,6 @@ function decorations(
   }
   return out;
 }
-const HIGHLIGHTS: Record<string, string> = {
-  yellow: 'FFFF00',
-  green: '00FF00',
-  cyan: '00FFFF',
-  magenta: 'FF00FF',
-  blue: '0000FF',
-  red: 'FF0000',
-  darkBlue: '000080',
-  darkCyan: '008080',
-  darkGreen: '008000',
-  darkMagenta: '800080',
-  darkRed: '800000',
-  darkYellow: '808000',
-  darkGray: '808080',
-  lightGray: 'C0C0C0',
-  black: '000000',
-  white: 'FFFFFF',
-};
 
 export async function paint(
   doc: PDFDocument,
@@ -364,12 +348,14 @@ export async function paint(
           'Continuation notice exceeds the available page height',
           record.index
         );
-      const sep = area?.separator;
-      if (!sep || !(sep.ruleStyle || sep.synthetic)) continue;
-      for (const offset of sep.ruleStyle === 'double' ? [0, 2] : [0])
-        out.push(
-          `${color(sep.ruleColor)} rg ${rect({ ...sep.box, y: sep.box.y + offset, height: sep.ruleStyle === 'double' ? 0.75 : sep.box.height }, -record.box.x, -record.box.y, height, true)} f`
-        );
+      // The separator, then the separator of each later end-note run on the page.
+      for (const sep of area ? [area.separator, ...(area.laterSeparators ?? [])] : []) {
+        if (!sep || !(sep.ruleStyle || sep.synthetic)) continue;
+        for (const offset of sep.ruleStyle === 'double' ? [0, 2] : [0])
+          out.push(
+            `${color(sep.ruleColor)} rg ${rect({ ...sep.box, y: sep.box.y + offset, height: sep.ruleStyle === 'double' ? 0.75 : sep.box.height }, -record.box.x, -record.box.y, height, true)} f`
+          );
+      }
     }
   }
   const spans: SemanticSpanVisit[] = [];
@@ -742,11 +728,26 @@ export async function paint(
       ];
       if (text.length > 0) body.push(...openMemberClip(member, x, y, height), ...text, 'Q');
     }
+    // As on screen: turned text, overflowing text, or text whose turned members or groups paint
+    // past the frame goes past the group bounds, inside each member's own clip.
+    const open =
+      d.vectorShape?.overflowVisible === true ||
+      (d.groupTextboxStories ?? []).some(
+        (member) => member.story.overflowVisible || member.rotationDegrees !== 0
+      );
+    let unclipped = open ? body.splice(0) : [];
+    // A region that cut the drawing, such as a table cell, still cuts the text on that side.
+    const regionBox = unclipped.length > 0 ? regionCutClipBox(d, bounds, visit.page.box) : null;
+    if (regionBox) {
+      const region = rect(regionBox, -visit.page.box.x, -visit.page.box.y, height);
+      unclipped = [`q ${region} W n`, ...unclipped, 'Q'];
+    }
     // Ink the walk could not tie to one member stays inside the group's bounds.
     body.push(...(buffers?.get(d) ?? []));
-    if (body.length === 0) return base;
+    if (body.length === 0 && unclipped.length === 0) return base;
     const clip = rect(bounds, -visit.page.box.x, -visit.page.box.y, height);
-    return [base, `q ${clip} W n`, ...body, 'Q'].filter(Boolean).join('\n');
+    const clipped = body.length > 0 ? [`q ${clip} W n`, ...body, 'Q'] : [];
+    return [base, ...unclipped, ...clipped].filter(Boolean).join('\n');
   };
   const paintDrawing = async (visit: SemanticDrawingVisit): Promise<string> => {
     const page = pages[visit.page.index]!;

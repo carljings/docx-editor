@@ -5,6 +5,7 @@
 // wherever it floats.
 import { TABLE_WRAP_MIN_PASSAGE_PT, type ExclusionZone } from './drawing-exclusion.ts';
 import type { TableFragmentRecord } from './semantic-records.ts';
+import { authoredLeftDistancePt } from './table-float-frame.ts';
 import type { TableFloatPosition } from './semantic-table.ts';
 
 const NO_DISTANCES = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 });
@@ -58,6 +59,23 @@ export function leavesNoPassage(
   return passage <= TABLE_WRAP_MIN_PASSAGE_PT;
 }
 
+/**
+ * Whether a text-anchored table rises above its anchor: an offset more negative than the one
+ * twip of storage bias that an authored `w:tblpY="0"` carries, and no vertical alignment.
+ */
+export function raisedAboveText(float: TableFloatPosition): boolean {
+  return float.vertAnchor === 'text' && !float.ySpec && float.yPt < -0.051;
+}
+
+/**
+ * Whether the band of a text-anchored table rises above its anchor top: the offset less the
+ * `w:topFromText` distance is more negative than the one twip of storage bias.
+ */
+export function bandRisesAboveText(float: TableFloatPosition): boolean {
+  const top = float.distances?.top ?? 0;
+  return float.vertAnchor === 'text' && !float.ySpec && float.yPt - top < -0.051;
+}
+
 /** The text column a floating table wraps, and how its zone reaches earlier lines. */
 export interface TableWrapColumn {
   readonly left: number;
@@ -90,9 +108,10 @@ export function floatingTableZone(
   const grid = block.box;
   const distances = metadata.float.distances ?? NO_DISTANCES;
   // A zero authored distance is the one case the control leaves unexplained, so the border
-  // term stays off there rather than guessing at a minimum separation.
+  // term stays off there rather than guessing at a minimum separation. The authored left
+  // distance decides, not the frame indent that `distances.left` also holds.
   const rules = outerRuleWidths(block);
-  const ruleLeft = distances.left > 0 ? rules.left : 0;
+  const ruleLeft = authoredLeftDistancePt(metadata.float) > 0 ? rules.left : 0;
   const ruleRight = distances.right > 0 ? rules.right : 0;
   const box = {
     x: grid.x - ruleLeft,

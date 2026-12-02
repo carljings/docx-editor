@@ -275,7 +275,12 @@ const TREE_OP_REACH: {
           targets: [
             {
               nodeId: op.paragraphId,
-              range: { start: op.start, end: op.end },
+              range: {
+                start: op.start,
+                end: op.end,
+                continuesBefore: op.continuesBefore,
+                continuesAfter: op.continuesAfter,
+              },
               strikesCovered: true,
             },
           ],
@@ -405,7 +410,11 @@ const TREE_OP_REACH: {
   // cell after it shifts. The TABLE is therefore the node they rearrange — naming only the row
   // or the grid column would ask permission of one cell while rewriting the rest around it.
   // These write BESIDE their anchor, never into it: the controls enclosing it answer them.
-  insertTable: (op) => ({ kind: 'nodes', targets: [{ nodeId: op.beforeParagraphId }] }),
+  // With `splitAt`, the table also splits its anchor there, so it is asked as that split is.
+  insertTable: (op) =>
+    op.splitAt === undefined
+      ? { kind: 'nodes', targets: [{ nodeId: op.beforeParagraphId }] }
+      : beside(op.beforeParagraphId, op.splitAt),
   insertParagraphBesideTable: (op) => ({ kind: 'nodes', targets: [{ nodeId: op.tableId }] }),
   // A move leaves one place and writes beside the anchor, so it is asked of both.
   moveTable: (op) => ({
@@ -458,7 +467,11 @@ const TREE_OP_REACH: {
   setTableProperties: (op) => each([op.tableId]),
   setTableCellFill: (op) => each(op.cellIds),
   setTableCellVerticalAlignment: (op) => each(op.cellIds),
-  insertDrawing: (op) => writingAt(op.paragraphId, op.offset, op.bias),
+  // An anchored insert follows the run before it, into that run's container.
+  insertDrawing: (op) =>
+    writingAt(op.paragraphId, op.offset, op.bias ?? (op.afterNodeId ? 'left' : undefined)),
+  insertEmbeddedObject: (op) =>
+    writingAt(op.paragraphId, op.offset, op.afterNodeId ? 'left' : undefined),
   moveInlineDrawing: (op) => ({
     kind: 'nodes',
     targets: [
@@ -486,9 +499,19 @@ const TREE_OP_REACH: {
   setShapeFormat: (op) => whole(op.drawingNodeId),
   // A TOC is inserted BESIDE the named paragraph, in the body: the controls that matter are the
   // ones enclosing that paragraph, plus the headings the op writes bookmarks into.
+  // With `splitAt`, the TOC also splits its anchor there, so it is asked as that split is.
   insertToc: (op) => ({
     kind: 'nodes',
-    targets: [{ nodeId: op.beforeParagraphId }, ...inParagraphs(op.bookmarksToCreate)],
+    targets: [
+      op.splitAt === undefined
+        ? { nodeId: op.beforeParagraphId }
+        : {
+            nodeId: op.beforeParagraphId,
+            range: { start: op.splitAt, end: op.splitAt },
+            point: 'container-marker' as const,
+          },
+      ...inParagraphs(op.bookmarksToCreate),
+    ],
   }),
   // A refresh REBUILDS the cached result and a removal takes it out; both reach all of `tocId`
   // (the control, else the field's begin node). Page numbers reach only the named paragraphs.
@@ -1661,11 +1684,24 @@ export function applyRemoveContentControl(
   // alone — Word deletes a contentLocked control whole (only sdtLocked forbids deletion),
   // and Backspace over a content-locked chip relies on it. The content lock guards the
   // characters while the control exists, not the control's existence.
+  return removeControlNode(part, control, op.keepContent === true, options);
+}
 
+/**
+ * Remove a resolved control from its owner, keeping or dropping its content, without asking
+ * its locks. `applyRemoveContentControl` asks them first. A caller that edits a private copy
+ * no participant sees, such as the clipboard fragment trim, may call it directly.
+ */
+export function removeControlNode(
+  part: OoxmlPart,
+  control: OoxmlNode,
+  keepContent: boolean,
+  options?: EditOptions
+): TreeOpResult {
   const owner = parentOf(part, control.id);
   if (!owner) return { ok: false, reason: 'tree-invariant' };
   const content = contentControlContentNodeOf(control);
-  const kept = op.keepContent && content ? [...content.children] : [];
+  const kept = keepContent && content ? [...content.children] : [];
   // A story that ends with a paragraph keeps it: a whole control after a final table goes only
   // with block content kept (`ooxml-story-end-repair.ts`).
   if (
