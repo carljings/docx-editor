@@ -1406,23 +1406,29 @@
   border-color: #93c5fd;
 }
 
-/* P2：左侧大纲、自动目录与书签导航抽屉 */
+/* P2：左侧大纲、自动目录与书签导航抽屉（默认停靠于工具栏下方，不遮挡工具栏与文档红头） */
 .weboffice-outline-drawer {
   position: absolute;
   top: 0;
   bottom: 28px;
   left: 0;
-  z-index: 2150;
+  z-index: 1200;
   box-sizing: border-box;
   width: min(244px, calc(100% - 16px));
   max-width: calc(100vw - 16px);
   display: flex;
   flex-direction: column;
   background: #ffffff;
+  border-top: 1px solid #e2e8f0;
   border-right: 1px solid #cbd5e1;
-  box-shadow: 6px 0 22px rgba(15, 23, 42, 0.14);
+  box-shadow: 4px 0 14px rgba(15, 23, 42, 0.08);
   color: #1f2328;
   font-size: 12px;
+}
+
+.weboffice-host--outline-docked .docx-editor__scroll-container {
+  margin-left: 244px;
+  transition: margin-left 0.16s ease;
 }
 
 .weboffice-outline__head {

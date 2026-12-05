@@ -59,11 +59,40 @@ export const WebOfficeOutlineDrawer = defineComponent({
     const feedback = ref('');
     const revisionTick = ref(0);
     const drawerLeftPx = ref(0);
+    const drawerTopPx = ref(0);
     const drawerRef = ref<HTMLElement | null>(null);
+    let resizeObserver: ResizeObserver | null = null;
+    let boundHost: HTMLElement | null = null;
 
-    function syncDrawerLeft() {
-      const left = props.hostElement?.getBoundingClientRect().left ?? 0;
-      drawerLeftPx.value = left < 0 ? Math.ceil(-left) : 0;
+    function syncDrawerBounds() {
+      const host = props.hostElement;
+      if (!host) {
+        drawerLeftPx.value = 0;
+        drawerTopPx.value = 0;
+        return;
+      }
+      const hostRect = host.getBoundingClientRect();
+      drawerLeftPx.value = hostRect.left < 0 ? Math.ceil(-hostRect.left) : 0;
+      const scrollEl =
+        host.querySelector<HTMLElement>('.docx-editor__scroll-container') ??
+        host.querySelector<HTMLElement>('.docx-editor__body');
+      if (scrollEl) {
+        const delta = Math.round(scrollEl.getBoundingClientRect().top - hostRect.top);
+        drawerTopPx.value = delta > 0 ? delta : 0;
+      } else {
+        drawerTopPx.value = 0;
+      }
+      const shouldDock = props.open && host.clientWidth >= 640;
+      host.classList.toggle('weboffice-host--outline-docked', shouldDock);
+    }
+
+    function detachHostObserver() {
+      resizeObserver?.disconnect();
+      resizeObserver = null;
+      if (boundHost) {
+        boundHost.classList.remove('weboffice-host--outline-docked');
+        boundHost = null;
+      }
     }
 
     const hasNativeOutline = computed(() => !outline.isEmpty.value);
@@ -118,13 +147,32 @@ export const WebOfficeOutlineDrawer = defineComponent({
     });
 
     watch(
-      [() => props.open, () => editorRef.value, () => outline.items.value.length],
-      ([isOpen]) => {
+      [() => props.open, () => props.hostElement, () => editorRef.value, () => outline.items.value.length],
+      ([isOpen, host]) => {
         syncLoadIdentity();
+        if (boundHost && boundHost !== host) {
+          detachHostObserver();
+        }
         if (isOpen) {
           feedback.value = '';
-          syncDrawerLeft();
+          syncDrawerBounds();
           refreshDrawerData();
+          if (host && boundHost !== host) {
+            boundHost = host;
+            if (typeof ResizeObserver !== 'undefined') {
+              resizeObserver = new ResizeObserver(() => {
+                if (props.open) syncDrawerBounds();
+              });
+              resizeObserver.observe(host);
+            }
+          }
+          if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => {
+              if (props.open) syncDrawerBounds();
+            });
+          }
+        } else {
+          detachHostObserver();
         }
       },
       { immediate: true }
@@ -143,6 +191,7 @@ export const WebOfficeOutlineDrawer = defineComponent({
 
     onBeforeUnmount(() => {
       document.removeEventListener('keydown', onKeydown);
+      detachHostObserver();
     });
 
     function jumpFallbackHeading(blockId: string) {
@@ -247,7 +296,10 @@ export const WebOfficeOutlineDrawer = defineComponent({
             class: 'weboffice-outline-drawer',
             'data-testid': 'weboffice-outline-drawer',
             'aria-label': '文档大纲与书签导航',
-            style: drawerLeftPx.value > 0 ? { left: `${drawerLeftPx.value}px` } : undefined,
+            style: {
+              ...(drawerLeftPx.value > 0 ? { left: `${drawerLeftPx.value}px` } : {}),
+              ...(drawerTopPx.value > 0 ? { top: `${drawerTopPx.value}px` } : {}),
+            },
           },
           [
             h('header', { class: 'weboffice-outline__head' }, [
