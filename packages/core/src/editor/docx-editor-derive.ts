@@ -456,6 +456,7 @@ export function gateCommand(
   // at exec — so the control must grey out rather than open an empty, dead listbox.
   if (
     command.type === 'setParagraphStyle' &&
+    !command.ensureDefinition &&
     !surface.session.documentStyles().some((style) => style.type === 'paragraph')
   ) {
     return {

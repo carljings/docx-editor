@@ -4,9 +4,12 @@ import type { ParagraphBorderEdgeWrite } from '@docx-editor.dev/core/store';
 import {
   CHAR_SPACING_PRESETS,
   CN_NUMBERING_PRESETS,
+  OFFICIAL_HEADING_PRESETS,
   PARAGRAPH_BORDER_PRESETS,
   PARAGRAPH_SHADING_SWATCHES,
   UNDERLINE_STYLE_PRESETS,
+  type ExtraParagraphStyleOption,
+  type OfficialHeadingPresetItem,
   type UnderlineStylePreset,
 } from './p1-presets';
 
@@ -57,6 +60,91 @@ export function clampPopoverWithinViewport(
       pop.style.overflowY = 'auto';
     }
   }
+}
+
+export function renderHeadingStyleMenu(opts: {
+  activePresetId: OfficialHeadingPresetItem['id'] | null;
+  activeStyleId: string | null;
+  extraStyles: readonly ExtraParagraphStyleOption[];
+  onPickPreset: (preset: OfficialHeadingPresetItem) => void;
+  onPickExtraStyle: (styleId: string, label: string) => void;
+}): VNode {
+  return h('div', { class: 'weboffice-qbar__menu weboffice-qbar__menu--headings', role: 'listbox' }, [
+    h('div', { class: 'weboffice-qbar__section-title' }, '段落标题与正文（GB/T 9704）'),
+    ...OFFICIAL_HEADING_PRESETS.map((item) => {
+      const selected = opts.activePresetId === item.id;
+      return h(
+        'button',
+        {
+          key: item.testId,
+          type: 'button',
+          role: 'option',
+          'aria-selected': String(selected),
+          class: [
+            'weboffice-qbar__menu-item',
+            'weboffice-qbar__heading-item',
+            selected ? 'is-selected' : '',
+          ],
+          'data-testid': item.testId,
+          onMousedown: keepFocus,
+          onClick: () => opts.onPickPreset(item),
+        },
+        [
+          h('span', { class: 'weboffice-qbar__heading-left' }, [
+            h(
+              'span',
+              { class: ['weboffice-qbar__heading-badge', item.previewClass] },
+              item.badge
+            ),
+            h(
+              'span',
+              { class: ['weboffice-qbar__heading-label', item.previewClass] },
+              item.label
+            ),
+          ]),
+          h('span', { class: 'weboffice-qbar__heading-right' }, [
+            h('span', { class: 'weboffice-qbar__heading-sub' }, item.sub),
+            selected
+              ? h('span', { class: 'weboffice-qbar__heading-check', 'aria-hidden': 'true' }, '✓')
+              : null,
+          ]),
+        ]
+      );
+    }),
+    ...(opts.extraStyles.length > 0
+      ? [
+          h('div', { class: 'weboffice-qbar__menu-sep' }),
+          h('div', { class: 'weboffice-qbar__section-title' }, '文档其他样式'),
+          ...opts.extraStyles.map((extra) => {
+            const selected = opts.activeStyleId === extra.styleId;
+            return h(
+              'button',
+              {
+                key: extra.styleId,
+                type: 'button',
+                role: 'option',
+                'aria-selected': String(selected),
+                class: [
+                  'weboffice-qbar__menu-item',
+                  'weboffice-qbar__heading-item',
+                  selected ? 'is-selected' : '',
+                ],
+                'data-testid': `heading-style-extra-${extra.styleId}`,
+                onMousedown: keepFocus,
+                onClick: () => opts.onPickExtraStyle(extra.styleId, extra.label),
+              },
+              [
+                h('span', { class: 'weboffice-qbar__heading-label' }, extra.label),
+                selected
+                  ? h('span', { class: 'weboffice-qbar__heading-check', 'aria-hidden': 'true' }, '✓')
+                  : null,
+              ]
+            );
+          }),
+        ]
+      : []),
+    h('div', { class: 'weboffice-qbar__heading-hint' }, '快捷键 Ctrl/⌘+Alt+0~4 · 自动同步大纲目录'),
+  ]);
 }
 
 export function renderNumberingMenu(

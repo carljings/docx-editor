@@ -1,5 +1,289 @@
+import type { EnsureParagraphStyleSpec } from '@docx-editor.dev/core/contracts/document';
+import type { Editor } from '@docx-editor.dev/core/contracts/editor';
 import type { ToggleListPreset } from '@docx-editor.dev/core/contracts/types';
 import type { ParagraphBorderEdgeWrite } from '@docx-editor.dev/core/store';
+
+export type DocumentStyleEntry = ReturnType<Editor['getDocumentStyles']>[number];
+
+export interface OfficialHeadingPresetItem {
+  readonly id: 'normal' | 'heading1' | 'heading2' | 'heading3' | 'heading4';
+  readonly defaultStyleId: string;
+  readonly builtInName: string;
+  readonly label: string;
+  readonly badge: string;
+  readonly sub: string;
+  readonly shortcutDigit: '0' | '1' | '2' | '3' | '4';
+  readonly testId: string;
+  readonly previewClass: string;
+  readonly spec: EnsureParagraphStyleSpec;
+}
+
+/**
+ * GB/T 9704-2012 党政机关公文标准正文与一～四级标题预设：
+ * - 若文档已定义对应内置样式（Normal / heading 1~4），自动复用其 styleId；
+ * - 若文档缺失（常见于 WPS 导出原稿），写入符合 GB/T 9704 与 OOXML `w:outlineLvl` 的标准样式定义，
+ *   同步生效于正文排版、左下角「大纲导航」、自动目录（TOC）以及导出到 Word/WPS。
+ */
+export const OFFICIAL_HEADING_PRESETS: readonly OfficialHeadingPresetItem[] = [
+  {
+    id: 'normal',
+    defaultStyleId: 'Normal',
+    builtInName: 'normal',
+    label: '正文',
+    badge: '正文',
+    sub: '仿宋 三号',
+    shortcutDigit: '0',
+    testId: 'heading-style-normal',
+    previewClass: 'is-normal',
+    spec: {
+      name: 'Normal',
+      fontFamily: '仿宋_GB2312',
+      asciiFontFamily: 'Times New Roman',
+      fontSizePt: 16,
+      bold: false,
+      italic: false,
+      color: '000000',
+      alignment: 'justify',
+      spaceBeforePt: 0,
+      spaceAfterPt: 0,
+      lineSpacing: { rule: 'exact', value: 28 },
+    },
+  },
+  {
+    id: 'heading1',
+    defaultStyleId: 'Heading1',
+    builtInName: 'heading 1',
+    label: '一级标题',
+    badge: 'H1',
+    sub: '黑体 三号',
+    shortcutDigit: '1',
+    testId: 'heading-style-h1',
+    previewClass: 'is-h1',
+    spec: {
+      name: 'heading 1',
+      outlineLevel: 0,
+      fontFamily: '黑体',
+      asciiFontFamily: 'Times New Roman',
+      fontSizePt: 16,
+      bold: true,
+      italic: false,
+      color: '000000',
+      alignment: 'left',
+      spaceBeforePt: 9,
+      spaceAfterPt: 1.5,
+      lineSpacing: { rule: 'exact', value: 28 },
+      indentFirstLineTwips: 640,
+      indentFirstLineChars: 200,
+      keepNext: true,
+      keepLines: true,
+    },
+  },
+  {
+    id: 'heading2',
+    defaultStyleId: 'Heading2',
+    builtInName: 'heading 2',
+    label: '二级标题',
+    badge: 'H2',
+    sub: '楷体 三号',
+    shortcutDigit: '2',
+    testId: 'heading-style-h2',
+    previewClass: 'is-h2',
+    spec: {
+      name: 'heading 2',
+      outlineLevel: 1,
+      fontFamily: '楷体_GB2312',
+      asciiFontFamily: 'Times New Roman',
+      fontSizePt: 16,
+      bold: true,
+      italic: false,
+      color: '000000',
+      alignment: 'left',
+      spaceBeforePt: 3.5,
+      spaceAfterPt: 0,
+      lineSpacing: { rule: 'exact', value: 28 },
+      indentFirstLineTwips: 640,
+      indentFirstLineChars: 200,
+      keepNext: true,
+      keepLines: true,
+    },
+  },
+  {
+    id: 'heading3',
+    defaultStyleId: 'Heading3',
+    builtInName: 'heading 3',
+    label: '三级标题',
+    badge: 'H3',
+    sub: '仿宋加粗 三号',
+    shortcutDigit: '3',
+    testId: 'heading-style-h3',
+    previewClass: 'is-h3',
+    spec: {
+      name: 'heading 3',
+      outlineLevel: 2,
+      fontFamily: '仿宋_GB2312',
+      asciiFontFamily: 'Times New Roman',
+      fontSizePt: 16,
+      bold: true,
+      italic: false,
+      color: '000000',
+      alignment: 'left',
+      spaceBeforePt: 2,
+      spaceAfterPt: 0,
+      lineSpacing: { rule: 'exact', value: 28 },
+      indentFirstLineTwips: 640,
+      indentFirstLineChars: 200,
+      keepNext: true,
+      keepLines: true,
+    },
+  },
+  {
+    id: 'heading4',
+    defaultStyleId: 'Heading4',
+    builtInName: 'heading 4',
+    label: '四级标题',
+    badge: 'H4',
+    sub: '仿宋 三号',
+    shortcutDigit: '4',
+    testId: 'heading-style-h4',
+    previewClass: 'is-h4',
+    spec: {
+      name: 'heading 4',
+      outlineLevel: 3,
+      fontFamily: '仿宋_GB2312',
+      asciiFontFamily: 'Times New Roman',
+      fontSizePt: 16,
+      bold: false,
+      italic: false,
+      color: '000000',
+      alignment: 'left',
+      spaceBeforePt: 0,
+      spaceAfterPt: 0,
+      lineSpacing: { rule: 'exact', value: 28 },
+      indentFirstLineTwips: 640,
+      indentFirstLineChars: 200,
+      keepNext: true,
+      keepLines: true,
+    },
+  },
+];
+
+export interface ResolvedHeadingTarget {
+  readonly styleId: string;
+  readonly exists: boolean;
+  readonly entry: DocumentStyleEntry | null;
+}
+
+/** Resolve the concrete `styleId` to apply for one official heading/body preset in this document. */
+export function resolveHeadingTargetStyle(
+  preset: OfficialHeadingPresetItem,
+  styles: readonly DocumentStyleEntry[]
+): ResolvedHeadingTarget {
+  const paragraphStyles = styles.filter((s) => s.type === 'paragraph');
+  const byName = paragraphStyles.find(
+    (s) => s.name.trim().toLowerCase() === preset.builtInName
+  );
+  if (byName) return { styleId: byName.styleId, exists: true, entry: byName };
+  const byId = paragraphStyles.find(
+    (s) => s.styleId.toLowerCase() === preset.defaultStyleId.toLowerCase()
+  );
+  if (byId) return { styleId: byId.styleId, exists: true, entry: byId };
+  return { styleId: preset.defaultStyleId, exists: false, entry: null };
+}
+
+const HEADING_LEVEL_CN = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'] as const;
+
+const BUILT_IN_EXTRA_LABELS: Readonly<Record<string, string>> = {
+  title: '文档标题',
+  subtitle: '副标题',
+  quote: '引用',
+  'intense quote': '明显引用',
+  'no spacing': '无间隔',
+  'list paragraph': '列表段落',
+};
+
+const INTERNAL_NOISE_STYLE_RE =
+  /^(footer|header|balloon text|document map|normal \(web\)|body text.*|bodytext|table of authorities.*|char char.*|_style\s*\d*|default|p\d+|toc\s*\d*|footnote text|endnote text|comment text|caption)$/i;
+
+export interface HeadingTriggerDisplay {
+  readonly label: string;
+  readonly isHeading: boolean;
+  readonly activePresetId: OfficialHeadingPresetItem['id'] | null;
+  readonly activeStyleId: string | null;
+}
+
+/** Resolve the label and active highlight for the quick-bar heading/style trigger button. */
+export function resolveCurrentHeadingTrigger(
+  currentStyleId: string | null | undefined,
+  styles: readonly DocumentStyleEntry[]
+): HeadingTriggerDisplay {
+  if (!currentStyleId) {
+    return { label: '正文', isHeading: false, activePresetId: 'normal', activeStyleId: null };
+  }
+  const match = styles.find((s) => s.type === 'paragraph' && s.styleId === currentStyleId);
+  const lowerName = (match?.name ?? currentStyleId).trim().toLowerCase();
+  const lowerId = currentStyleId.trim().toLowerCase();
+
+  if (lowerName === 'normal' || lowerId === 'normal') {
+    return {
+      label: '正文',
+      isHeading: false,
+      activePresetId: 'normal',
+      activeStyleId: currentStyleId,
+    };
+  }
+  const headingMatch = /^heading\s*([1-9])$/.exec(lowerName) ?? /^heading([1-9])$/.exec(lowerId);
+  if (headingMatch) {
+    const level = Number(headingMatch[1]);
+    const presetId =
+      level >= 1 && level <= 4
+        ? (`heading${level}` as OfficialHeadingPresetItem['id'])
+        : null;
+    const cn = HEADING_LEVEL_CN[level] ?? String(level);
+    return {
+      label: `${cn}级标题`,
+      isHeading: true,
+      activePresetId: presetId,
+      activeStyleId: currentStyleId,
+    };
+  }
+  const friendly = BUILT_IN_EXTRA_LABELS[lowerName] ?? match?.name ?? currentStyleId;
+  return {
+    label: friendly.length > 7 ? `${friendly.slice(0, 6)}…` : friendly,
+    isHeading: false,
+    activePresetId: null,
+    activeStyleId: currentStyleId,
+  };
+}
+
+export interface ExtraParagraphStyleOption {
+  readonly styleId: string;
+  readonly label: string;
+}
+
+/** Collect clean extra paragraph styles defined in the document outside Normal and Heading 1-4. */
+export function collectExtraParagraphStyles(
+  styles: readonly DocumentStyleEntry[]
+): readonly ExtraParagraphStyleOption[] {
+  const coreStyleIds = new Set(
+    OFFICIAL_HEADING_PRESETS.map((preset) => resolveHeadingTargetStyle(preset, styles))
+      .filter((resolved) => resolved.exists)
+      .map((resolved) => resolved.styleId)
+  );
+  const extras: ExtraParagraphStyleOption[] = [];
+  for (const style of styles) {
+    if (style.type !== 'paragraph') continue;
+    if (coreStyleIds.has(style.styleId)) continue;
+    const rawName = style.name.trim();
+    const lower = rawName.toLowerCase();
+    if (!rawName || INTERNAL_NOISE_STYLE_RE.test(rawName)) continue;
+    const headingMatch = /^heading\s*([5-9])$/.exec(lower);
+    const label = headingMatch
+      ? `${HEADING_LEVEL_CN[Number(headingMatch[1])] ?? headingMatch[1]}级标题`
+      : (BUILT_IN_EXTRA_LABELS[lower] ?? rawName);
+    extras.push({ styleId: style.styleId, label });
+  }
+  return extras;
+}
 
 export interface CnNumberingPresetItem {
   readonly preset: ToggleListPreset;

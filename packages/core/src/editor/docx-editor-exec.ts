@@ -11,6 +11,7 @@ import { execReplaceMatch } from './docx-editor-replace-match.ts';
 import { execReplaceAcceptedText } from './docx-editor-replace-accepted-text.ts';
 import { execReplaceAllMatches } from './docx-editor-replace-all.ts';
 import { execSelectionEdit, runFormatRefusal } from './docx-editor-selection-edits.ts';
+import { ensureParagraphStyleDefinition, styleDefinesIndent } from './ensure-paragraph-style.ts';
 // Command dispatch for `createDocxEditor` (editor seam).
 //
 // One switch, one vocabulary: every `EditorCommand` the gate admitted lands here and is
@@ -182,21 +183,38 @@ export function execEditorCommand(
       ]);
       break;
     case 'setParagraphStyle': {
-      // The styleId must name a paragraph style the DOCUMENT defines: writing a dangling
-      // `w:pStyle` would render as Normal here and as a missing style everywhere else.
-      // Checked at exec rather than `can` because `can` also answers the toolbar's probe,
-      // which must mean "would a well-formed pick be honoured" on any document.
+      // The styleId must name a paragraph style the DOCUMENT defines unless `ensureDefinition`
+      // is provided to materialize it into `word/styles.xml` in the same transaction.
       const known = mounted.session
         .documentStyles()
         .some((style) => style.type === 'paragraph' && style.styleId === command.styleId);
-      if (!known) {
+      if (!known && !command.ensureDefinition) {
         return {
           ok: false,
           code: 'invalidArgs',
           reason: `style '${command.styleId}' is not a paragraph style of this document`,
         };
       }
-      mounted.setParagraphProperty('pStyle', { val: command.styleId });
+      const packageEdit =
+        !known && command.ensureDefinition
+          ? ensureParagraphStyleDefinition(command.styleId, command.ensureDefinition)
+          : undefined;
+      const resetIndent = Boolean(
+        command.resetDirectFormatting &&
+          (command.ensureDefinition?.indentFirstLineTwips !== undefined ||
+            command.ensureDefinition?.indentFirstLineChars !== undefined ||
+            (known && styleDefinesIndent(mounted.session.stylesRoot(), command.styleId)))
+      );
+      if (packageEdit || command.resetDirectFormatting) {
+        mounted.applyParagraphStyle({
+          styleId: command.styleId,
+          packageEdit,
+          resetDirectFormatting: Boolean(command.resetDirectFormatting),
+          resetIndent,
+        });
+      } else {
+        mounted.setParagraphProperty('pStyle', { val: command.styleId });
+      }
       break;
     }
     case 'setIndent': {

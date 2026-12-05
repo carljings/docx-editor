@@ -537,6 +537,48 @@ export function runPropertyEditsWithContext(
 }
 
 /**
+ * Plan per-run edits over `[start, end)` that remove every direct run property whose localName
+ * is in `dropNames`, keeping all other authored properties on each run intact. Runs carrying
+ * none of `dropNames` emit no edit.
+ */
+export function stripRunPropertyEdits(
+  part: OoxmlPart,
+  paragraphId: string,
+  start: number,
+  end: number,
+  dropNames: ReadonlySet<string>,
+  displayMode: FormattingDisplayMode = DEFAULT_FORMATTING_DISPLAY_MODE,
+  authorFilter?: FormattingRevisionAuthorFilter
+): RunPropertyEdit[] {
+  const paragraph = findNode(part, paragraphId);
+  if (!paragraph || paragraph.kind !== 'paragraph' || end <= start || dropNames.size === 0) {
+    return [];
+  }
+  const formatOwned = formatOwnedRunIds(paragraph);
+  const edits: RunPropertyEdit[] = [];
+  for (const covered of clippedFormattableRuns(
+    paragraph,
+    runAddressRanges(paragraph),
+    start,
+    end,
+    displayMode,
+    authorFilter
+  )) {
+    const container = propertyContainer(covered.run, 'runProperties', 'rPr');
+    const authored = authoredProperties(container, AUTHORABLE_RUN_PROPERTIES);
+    const kept = authored.filter((prop) => !dropNames.has(prop.localName));
+    if (kept.length === authored.length) continue;
+    edits.push({
+      start: covered.start,
+      end: covered.end,
+      properties: kept,
+      ...(formatOwned.has(covered.run.id) ? { targetRunIds: [covered.run.id] } : {}),
+    });
+  }
+  return edits;
+}
+
+/**
  * The slices of `[start, end)` a formatting write may reach, coalesced, in document order.
  *
  * For the one write that does NOT split per run: the eraser states `properties: []` over a

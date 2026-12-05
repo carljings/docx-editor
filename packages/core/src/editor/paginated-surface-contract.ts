@@ -68,6 +68,19 @@ import type { SurfaceBookmarks } from './surface-bookmarks.ts';
 
 export type { PaginatedSurfaceOptions } from './paginated-surface-options.ts';
 
+/** Options for {@link PaginatedSurface.applyParagraphStyle}. */
+export interface ApplyParagraphStyleOptions {
+  readonly styleId: string;
+  /** Optional package edit to materialize the style in `word/styles.xml` before applying `w:pStyle`. */
+  readonly packageEdit?: (
+    pkg: import('../store/package/ooxml-package.ts').OoxmlPackage
+  ) => import('../store/package/ooxml-package.ts').OoxmlPackage;
+  /** Drop style-conflicting direct run & paragraph overrides so the style takes immediate visual effect. */
+  readonly resetDirectFormatting?: boolean;
+  /** Also drop direct `w:ind` when resetting direct formatting (e.g. when the target style states `w:ind`). */
+  readonly resetIndent?: boolean;
+}
+
 import type {
   DrawingSelectionIntent,
   PaginatedSurfaceState,
@@ -305,6 +318,12 @@ export interface PaginatedSurface
    * four intermediate layouts on the way.
    */
   setParagraphProperties(entries: readonly ParagraphPropertyEdit[]): void;
+  /**
+   * Apply a paragraph style across every paragraph the selection touches in one transaction,
+   * optionally materializing a missing built-in style definition and clearing conflicting direct
+   * run/paragraph formatting so the style takes immediate visual effect.
+   */
+  applyParagraphStyle(options: ApplyParagraphStyleOptions): void;
   /**
    * The Paragraph dialog as ONE write: alignment, indents, spacing, line spacing and the
    * five paragraph flags, over every paragraph the selection touches.

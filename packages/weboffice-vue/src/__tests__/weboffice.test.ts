@@ -21,9 +21,14 @@ import { buildHeaderFooterDistanceUpdate, buildPageSetupUpdate } from '../offici
 import {
   CHAR_SPACING_PRESETS,
   CN_NUMBERING_PRESETS,
+  OFFICIAL_HEADING_PRESETS,
   PARAGRAPH_BORDER_PRESETS,
   PARAGRAPH_SHADING_SWATCHES,
   UNDERLINE_STYLE_PRESETS,
+  collectExtraParagraphStyles,
+  resolveCurrentHeadingTrigger,
+  resolveHeadingTargetStyle,
+  type DocumentStyleEntry,
 } from '../p1-presets';
 import {
   OFFICIAL_WATERMARK_PRESETS,
@@ -435,5 +440,45 @@ describe('@weboffice/vue P2 presets, fallback outline & header/footer distances'
     });
     expect(outOfRange.hasChanges).toBe(false);
     expect(outOfRange.error).toBeDefined();
+  });
+
+  test('OFFICIAL_HEADING_PRESETS covers Normal and Heading 1-4 and resolves WPS/Word styles cleanly', () => {
+    expect(OFFICIAL_HEADING_PRESETS.map((p) => p.label)).toEqual([
+      '正文',
+      '一级标题',
+      '二级标题',
+      '三级标题',
+      '四级标题',
+    ]);
+    expect(OFFICIAL_HEADING_PRESETS.slice(1).map((p) => p.spec.outlineLevel)).toEqual([0, 1, 2, 3]);
+
+    const preview = { fontFamily: null, fontSizePt: 16, bold: false, italic: false, color: null };
+    const wpsStyles: DocumentStyleEntry[] = [
+      { styleId: '1', name: 'Normal', type: 'paragraph', preview },
+      { styleId: '4', name: 'heading 3', type: 'paragraph', preview: { ...preview, bold: true } },
+      { styleId: '6', name: 'footer', type: 'paragraph', preview },
+      { styleId: '11', name: 'table of authorities1', type: 'paragraph', preview },
+      { styleId: '20', name: 'Title', type: 'paragraph', preview },
+      { styleId: '21', name: '常用样式（方正仿宋简）', type: 'paragraph', preview },
+    ];
+
+    const h1 = resolveHeadingTargetStyle(OFFICIAL_HEADING_PRESETS[1]!, wpsStyles);
+    expect(h1).toEqual({ styleId: 'Heading1', exists: false, entry: null });
+
+    const h3 = resolveHeadingTargetStyle(OFFICIAL_HEADING_PRESETS[3]!, wpsStyles);
+    expect(h3.exists).toBe(true);
+    expect(h3.styleId).toBe('4');
+
+    const triggerNormal = resolveCurrentHeadingTrigger('1', wpsStyles);
+    expect(triggerNormal).toMatchObject({ label: '正文', isHeading: false, activePresetId: 'normal' });
+
+    const triggerH3 = resolveCurrentHeadingTrigger('4', wpsStyles);
+    expect(triggerH3).toMatchObject({ label: '三级标题', isHeading: true, activePresetId: 'heading3' });
+
+    const extras = collectExtraParagraphStyles(wpsStyles);
+    expect(extras).toEqual([
+      { styleId: '20', label: '文档标题' },
+      { styleId: '21', label: '常用样式（方正仿宋简）' },
+    ]);
   });
 });

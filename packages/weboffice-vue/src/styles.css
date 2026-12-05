@@ -384,6 +384,171 @@
   width: min(230px, calc(100vw - 16px));
 }
 
+/* 段落标题/正文样式常驻下拉选择器 */
+.weboffice-qbar__style-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 74px;
+  padding: 0 7px !important;
+  border-color: #cbd5e1 !important;
+  background: #ffffff !important;
+  font-weight: 500;
+  color: #0f172a;
+}
+
+.weboffice-qbar__style-trigger:hover:not(:disabled) {
+  border-color: #94a3b8 !important;
+  background: #f8fafc !important;
+}
+
+.weboffice-qbar__style-trigger.is-heading {
+  border-color: #93c5fd !important;
+  background: #eff6ff !important;
+  color: #1d4ed8 !important;
+  font-weight: 600;
+}
+
+.weboffice-qbar__style-trigger.is-active {
+  border-color: #3b82f6 !important;
+  background: #dbeafe !important;
+  color: #1d4ed8 !important;
+}
+
+.weboffice-qbar__style-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.weboffice-qbar__style-caret {
+  font-size: 10px;
+  color: #64748b;
+  line-height: 1;
+}
+
+.weboffice-qbar__menu--headings {
+  width: min(256px, calc(100vw - 16px));
+}
+
+.weboffice-qbar__heading-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+}
+
+.weboffice-qbar__heading-item.is-selected {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.weboffice-qbar__heading-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.weboffice-qbar__heading-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.weboffice-qbar__heading-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.weboffice-qbar__heading-badge.is-h1 {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.weboffice-qbar__heading-badge.is-h2 {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.weboffice-qbar__heading-badge.is-h3 {
+  background: #f1f5f9;
+  color: #1e293b;
+}
+
+.weboffice-qbar__heading-badge.is-h4 {
+  background: #f8fafc;
+  color: #64748b;
+  border: 1px solid #e2e8f0;
+}
+
+.weboffice-qbar__heading-label {
+  color: #0f172a;
+  line-height: 1.25;
+}
+
+.weboffice-qbar__heading-label.is-h1 {
+  font-size: 14px;
+  font-weight: 700;
+  font-family: 'SimHei', 'Heiti SC', 'PingFang SC', sans-serif;
+}
+
+.weboffice-qbar__heading-label.is-h2 {
+  font-size: 13.5px;
+  font-weight: 600;
+  font-family: 'KaiTi', 'STKaiti', 'Kaiti SC', serif;
+}
+
+.weboffice-qbar__heading-label.is-h3 {
+  font-size: 13px;
+  font-weight: 700;
+  font-family: 'FangSong', 'STFangsong', serif;
+}
+
+.weboffice-qbar__heading-label.is-h4 {
+  font-size: 12.5px;
+  font-weight: 400;
+  font-family: 'FangSong', 'STFangsong', serif;
+}
+
+.weboffice-qbar__heading-label.is-normal {
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+.weboffice-qbar__heading-sub {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.weboffice-qbar__heading-check {
+  color: #2563eb;
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.weboffice-qbar__heading-hint {
+  margin-top: 4px;
+  padding: 4px 6px 2px;
+  border-top: 1px solid #f1f5f9;
+  font-size: 10.5px;
+  color: #94a3b8;
+  text-align: center;
+}
+
 .weboffice-qbar__num-item {
   display: flex;
   align-items: center;
@@ -1334,6 +1499,7 @@
 }
 
 .weboffice-outline__item {
+  flex: 0 0 auto;
   width: 100%;
   padding: 5px 8px;
   border: 0;
@@ -1341,6 +1507,7 @@
   background: transparent;
   color: #1e293b;
   font-size: 12px;
+  line-height: 1.4;
   text-align: left;
   white-space: nowrap;
   overflow: hidden;
@@ -1388,6 +1555,7 @@
 }
 
 .weboffice-outline__bm-row {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 2px;

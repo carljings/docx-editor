@@ -35,7 +35,11 @@ import {
   type SurfaceProperty,
 } from './surface-formatting.ts';
 import { formattableRanges } from '@docx-editor.dev/core/store';
-import type { RunPropertyIncoming, RunPropertyResolver } from '../store/store/direct-properties.ts';
+import {
+  stripRunPropertyEdits,
+  type RunPropertyIncoming,
+  type RunPropertyResolver,
+} from '../store/store/direct-properties.ts';
 import {
   steppedFontSizeHalfPoints,
   type FontSizeStepDirection,
@@ -135,11 +139,33 @@ type FormatMethods = Pick<
   | 'setRunProperties'
   | 'setParagraphProperty'
   | 'setParagraphProperties'
+  | 'applyParagraphStyle'
   | 'toggleRunProperty'
   | 'stepFontSize'
   | 'formatting'
   | 'clearFormatting'
 >;
+
+/** Run properties owned by a paragraph style; dropped when resetting direct formatting on style apply. */
+const STYLE_OWNED_RUN_PROPERTIES: ReadonlySet<string> = new Set([
+  'rFonts',
+  'sz',
+  'szCs',
+  'b',
+  'bCs',
+  'i',
+  'iCs',
+  'color',
+]);
+
+/** Paragraph properties owned by a paragraph style; dropped when resetting direct formatting on style apply. */
+const STYLE_OWNED_PARAGRAPH_PROPERTIES: ReadonlySet<string> = new Set([
+  'pStyle',
+  'jc',
+  'spacing',
+  'keepNext',
+  'keepLines',
+]);
 
 /** The size of a run that no level of the cascade states: 10 pt, as layout paints it. */
 const UNSTATED_FONT_SIZE_HALF_POINTS = 20;
@@ -209,10 +235,17 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
   const applyOps = (
     ops: Parameters<TreeDocxSessionView['applyTreeOps']>[0],
     before?: Parameters<TreeDocxSessionView['applyTreeOps']>[1],
-    after?: Parameters<TreeDocxSessionView['applyTreeOps']>[2]
+    after?: Parameters<TreeDocxSessionView['applyTreeOps']>[2],
+    packageEdits?: NonNullable<Parameters<TreeDocxSessionView['applyTreeOps']>[4]>['packageEdits']
   ) => {
     const apply = (kept: typeof ops) =>
-      session.applyTreeOps(kept, before, after, deps.storyScope());
+      session.applyTreeOps(
+        kept,
+        before,
+        after,
+        deps.storyScope(),
+        packageEdits ? { packageEdits } : undefined
+      );
     return deps.applyOutsideToc ? deps.applyOutsideToc(ops, apply) : apply(ops);
   };
   /** The refusal of any run format here, reported, or null when formatting may go ahead. */
@@ -663,6 +696,79 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
     },
 
     setParagraphProperties: writeParagraphProperties,
+
+    applyParagraphStyle({ styleId, packageEdit, resetDirectFormatting, resetIndent }) {
+      deps.setPendingFormats(null);
+      const cells = deps.selectedCells?.();
+      const rectangular = cells !== undefined && cells.length > 0;
+      const order = rectangular
+        ? [...paragraphsInCells(currentLayout.value, cells)]
+        : deps.paragraphOrder();
+      const { from, to } = orderedRange();
+      const firstIndex = rectangular ? 0 : order.indexOf(from.paragraphId);
+      const lastIndex = rectangular ? order.length - 1 : order.indexOf(to.paragraphId);
+      if (firstIndex === -1 || lastIndex === -1) return;
+      const paragraphIds = order
+        .slice(firstIndex, lastIndex + 1)
+        .filter((paragraphId) => deps.paragraphMarkVisible(paragraphId));
+      if (paragraphIds.length === 0) return;
+
+      const part = storyPart();
+      const ops: TreeDocOp[] = [];
+      for (const paragraphId of paragraphIds) {
+        if (resetDirectFormatting) {
+          const text = textOf(paragraphId);
+          if (text.length > 0) {
+            for (const edit of stripRunPropertyEdits(
+              part,
+              paragraphId,
+              0,
+              text.length,
+              STYLE_OWNED_RUN_PROPERTIES,
+              displayMode(),
+              authorFilter()
+            )) {
+              ops.push({
+                op: 'setRunProperties',
+                paragraphId,
+                start: edit.start,
+                end: edit.end,
+                properties: edit.properties,
+                ...(edit.targetRunIds ? { targetRunIds: edit.targetRunIds } : {}),
+              });
+            }
+          }
+          const directMark = directParagraphMarkProperties(part, paragraphId);
+          const keptMark = directMark.filter(
+            (prop) => !STYLE_OWNED_RUN_PROPERTIES.has(prop.localName)
+          );
+          if (keptMark.length !== directMark.length) {
+            ops.push({ op: 'setParagraphMarkProperties', paragraphId, properties: keptMark });
+          }
+        }
+
+        const directPara = directParagraphProperties(part, paragraphId);
+        let nextPara = directPara;
+        if (resetDirectFormatting) {
+          nextPara = directPara.filter(
+            (prop) =>
+              !STYLE_OWNED_PARAGRAPH_PROPERTIES.has(prop.localName) &&
+              !(resetIndent && prop.localName === 'ind')
+          );
+        }
+        nextPara = mergedProperties(nextPara, {
+          localName: 'pStyle',
+          attributes: { val: styleId },
+        });
+        ops.push({ op: 'setParagraphProperties', paragraphId, properties: nextPara });
+      }
+      if (ops.length === 0 && !packageEdit) return;
+      commit(
+        () => applyOps(ops, selectionMark(), undefined, packageEdit ? [packageEdit] : undefined),
+        undefined,
+        { keepCellSelection: rectangular }
+      );
+    },
 
     formatting: readFormatting,
 

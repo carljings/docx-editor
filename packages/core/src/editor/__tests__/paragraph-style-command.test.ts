@@ -182,4 +182,54 @@ describe('setParagraphStyle', () => {
     // Malformed ids are refused by the shape gate before exec.
     expect(editor.can({ type: 'setParagraphStyle', styleId: '' }).ok).toBe(false);
   });
+
+  test('ensureDefinition materializes missing heading style, clears conflicting direct run formatting, and syncs outline', () => {
+    const editor = mount(
+      '<w:p><w:pPr><w:jc w:val="both"/><w:spacing w:before="0" w:line="560" w:lineRule="exact"/></w:pPr>' +
+        '<w:r><w:rPr><w:rFonts w:eastAsia="仿宋_GB2312"/><w:sz w:val="32"/><w:highlight w:val="yellow"/></w:rPr>' +
+        '<w:t>一、总体工作情况</w:t></w:r></w:p>'
+    );
+    // Heading2 does not exist in STYLES yet — plain setParagraphStyle still refuses it.
+    expect(editor.exec({ type: 'setParagraphStyle', styleId: 'Heading2' }).ok).toBe(false);
+
+    // With ensureDefinition + resetDirectFormatting, Heading2 is materialized into styles.xml
+    // and applied in one undoable step, preserving non-style run marks like highlight.
+    const applied = editor.exec({
+      type: 'setParagraphStyle',
+      styleId: 'Heading2',
+      ensureDefinition: {
+        name: 'heading 2',
+        outlineLevel: 1,
+        fontFamily: '楷体_GB2312',
+        asciiFontFamily: 'Times New Roman',
+        fontSizePt: 16,
+        bold: true,
+        color: '000000',
+        alignment: 'left',
+        spaceBeforePt: 3.5,
+        spaceAfterPt: 0,
+        lineSpacing: { rule: 'exact', value: 28 },
+        indentFirstLineTwips: 640,
+        indentFirstLineChars: 200,
+        keepNext: true,
+        keepLines: true,
+      },
+      resetDirectFormatting: true,
+    });
+    expect(applied.ok).toBe(true);
+    expect(editor.snapshot().formatting?.styleId).toBe('Heading2');
+    expect(editor.snapshot().formatting?.bold).toBe(true);
+    expect(editor.getDocumentStyles().some((s) => s.styleId === 'Heading2')).toBe(true);
+    expect(editor.getOutline()).toEqual([
+      expect.objectContaining({ text: '一、总体工作情况', level: 1 }),
+    ]);
+
+    // Reverting to Normal removes the heading from the outline.
+    expect(
+      editor.exec({ type: 'setParagraphStyle', styleId: 'Normal', resetDirectFormatting: true }).ok
+    ).toBe(true);
+    expect(editor.snapshot().formatting?.styleId).toBe('Normal');
+    expect(editor.getOutline()).toEqual([]);
+    editor.destroy();
+  });
 });

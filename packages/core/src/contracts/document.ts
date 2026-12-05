@@ -103,6 +103,37 @@ export type {
 // ─── Edits ───────────────────────────────────────────────────────────────────
 
 /**
+ * Specification used when `setParagraphStyle` materializes a missing built-in paragraph style
+ * (such as `Heading1`..`Heading4` or `Normal`) into `word/styles.xml`.
+ *
+ * @public
+ */
+export interface EnsureParagraphStyleSpec {
+  /** OOXML `w:name/@w:val`, e.g. `'Normal'`, `'heading 1'` .. `'heading 4'`. */
+  readonly name: string;
+  /** 0-based `w:outlineLvl` (`0` for Heading 1 .. `8` for Heading 9). Omit for body text. */
+  readonly outlineLevel?: number;
+  /** East Asian / primary font family written to `w:rPr/w:rFonts`. */
+  readonly fontFamily?: string;
+  /** Latin font family (`w:ascii` / `w:hAnsi` / `w:cs`). Defaults to `fontFamily`. */
+  readonly asciiFontFamily?: string;
+  /** Font size in points (`w:sz` / `w:szCs` = round(pt * 2)). */
+  readonly fontSizePt?: number;
+  readonly bold?: boolean;
+  readonly italic?: boolean;
+  /** Hex RGB color without `#`, e.g. `'000000'`. */
+  readonly color?: string;
+  readonly alignment?: 'left' | 'center' | 'right' | 'justify';
+  readonly spaceBeforePt?: number;
+  readonly spaceAfterPt?: number;
+  readonly lineSpacing?: { readonly rule: 'multiple' | 'exact' | 'atLeast'; readonly value: number };
+  readonly indentFirstLineTwips?: number;
+  readonly indentFirstLineChars?: number;
+  readonly keepNext?: boolean;
+  readonly keepLines?: boolean;
+}
+
+/**
  * The document-executable edit vocabulary.
  *
  * An interface rather than a closed union so extensions can widen it by
@@ -126,7 +157,21 @@ export interface DocEdits {
    * are refused with `invalidArgs`. The editor acts on the selection and refuses a `target`.
    */
   applyFormatting: { target: DocTarget; marks: RunFormatting };
-  setParagraphStyle: { target: DocTarget; styleId: string };
+  setParagraphStyle: {
+    target: DocTarget;
+    styleId: string;
+    /**
+     * When set and the document does not yet define a paragraph style with `styleId`,
+     * materialize it into `word/styles.xml` before applying `w:pStyle`.
+     */
+    ensureDefinition?: EnsureParagraphStyleSpec;
+    /**
+     * When true, strip conflicting direct run/paragraph formatting (font, size, bold, italic,
+     * color, alignment, spacing, keepNext/keepLines, and indent when the style defines one)
+     * across every touched paragraph in the same transaction so the style visually takes effect.
+     */
+    resetDirectFormatting?: boolean;
+  };
   insertTable: { target: DocTarget; rows: number; cols: number };
   insertImage: { target: DocTarget; data: Uint8Array; extent?: Extent };
   insertHyperlink: { target: DocTarget; href: string; text?: string };

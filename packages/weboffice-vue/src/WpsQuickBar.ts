@@ -29,11 +29,19 @@ import type { ParagraphBorderEdgeWrite } from '@docx-editor.dev/core/store';
 import { charsToTwips } from './units';
 import type { OfficialFormatTab } from './OfficialFormatDialog';
 import { executeClipboardCopyOrCut, executeClipboardPaste } from './qbar-clipboard';
-import type { UnderlineStylePreset } from './p1-presets';
+import {
+  OFFICIAL_HEADING_PRESETS,
+  collectExtraParagraphStyles,
+  resolveCurrentHeadingTrigger,
+  resolveHeadingTargetStyle,
+  type OfficialHeadingPresetItem,
+  type UnderlineStylePreset,
+} from './p1-presets';
 import { buildCustomWatermark } from './p2-presets';
 import {
   clampPopoverWithinViewport,
   renderBordersMenu,
+  renderHeadingStyleMenu,
   renderNumberingMenu,
   renderTableContextSection,
   renderTextEffectsMenu,
@@ -56,6 +64,7 @@ import {
 
 type QuickPopover =
   | 'none'
+  | 'headings'
   | 'lineSpacing'
   | 'numbering'
   | 'borders'
@@ -64,6 +73,10 @@ type QuickPopover =
   | 'table'
   | 'symbols'
   | 'paste';
+
+const selectSnapshot = (snapshot: EditorSnapshot): EditorSnapshot => snapshot;
+const selectParagraphStyleId = (snapshot: EditorSnapshot): string | null =>
+  snapshot.formatting?.styleId ?? null;
 
 const selectFontSizePt = (snapshot: EditorSnapshot): number => {
   const pt = snapshot.formatting?.fontSizePt;
@@ -140,6 +153,10 @@ export const WpsQuickBar = defineComponent({
     // oxlint-disable-next-line react/rules-of-hooks
     const paragraph = useParagraphFormat();
     // oxlint-disable-next-line react/rules-of-hooks
+    const currentSnapshot = useEditorState(selectSnapshot);
+    // oxlint-disable-next-line react/rules-of-hooks
+    const currentStyleId = useEditorState(selectParagraphStyleId);
+    // oxlint-disable-next-line react/rules-of-hooks
     const currentFontSizePt = useEditorState(selectFontSizePt);
     // oxlint-disable-next-line react/rules-of-hooks
     const isDisabled = useEditorState(selectIsDisabled);
@@ -172,6 +189,18 @@ export const WpsQuickBar = defineComponent({
     let cutSeq = 0;
     let toastTimer: number | null = null;
     let observer: MutationObserver | undefined;
+
+    const documentStyles = computed(() => {
+      const ed = editorRef.value;
+      if (!ed || currentSnapshot.value.isLoading) return [];
+      return ed.getDocumentStyles();
+    });
+
+    const headingTriggerState = computed(() =>
+      resolveCurrentHeadingTrigger(currentStyleId.value, documentStyles.value)
+    );
+
+    const extraParagraphStyles = computed(() => collectExtraParagraphStyles(documentStyles.value));
 
     const hasFirstLineIndent = computed(() => {
       const pf = paragraph.format.value;
@@ -253,8 +282,25 @@ export const WpsQuickBar = defineComponent({
       clampActivePopover();
     });
 
+    function onDocKeydown(event: KeyboardEvent) {
+      if (isDisabled.value || event.isComposing || event.shiftKey) return;
+      if (!(event.ctrlKey || event.metaKey) || !event.altKey) return;
+      if (event.getModifierState?.('AltGraph')) return;
+      const host = props.hostElement ?? anchorRef.value?.closest<HTMLElement>('.weboffice-host');
+      const active = document.activeElement;
+      if (host && active && !host.contains(active)) return;
+      const digitMatch = /^Digit([0-4])$/.exec(event.code);
+      if (!digitMatch) return;
+      const preset = OFFICIAL_HEADING_PRESETS.find((item) => item.shortcutDigit === digitMatch[1]);
+      if (!preset) return;
+      event.preventDefault();
+      event.stopPropagation();
+      applyOfficialHeadingPreset(preset);
+    }
+
     onMounted(() => {
       document.addEventListener('pointerdown', onDocPointerDown, true);
+      document.addEventListener('keydown', onDocKeydown, true);
       window.addEventListener('resize', clampActivePopover);
       locateChromeBand();
       const host = props.hostElement ?? anchorRef.value?.closest<HTMLElement>('.weboffice-host');
@@ -266,6 +312,7 @@ export const WpsQuickBar = defineComponent({
 
     onBeforeUnmount(() => {
       document.removeEventListener('pointerdown', onDocPointerDown, true);
+      document.removeEventListener('keydown', onDocKeydown, true);
       window.removeEventListener('resize', clampActivePopover);
       observer?.disconnect();
       if (toastTimer !== null) window.clearTimeout(toastTimer);
@@ -295,6 +342,46 @@ export const WpsQuickBar = defineComponent({
       if (!ed) return;
       const err = await executeClipboardPaste(ed, plainOnly);
       if (err) showToast(err);
+    }
+
+    function applyOfficialHeadingPreset(preset: OfficialHeadingPresetItem) {
+      openPopover.value = 'none';
+      const ed = editorRef.value;
+      if (!ed) return;
+      const target = resolveHeadingTargetStyle(preset, ed.getDocumentStyles());
+      const res = ed.exec({
+        type: 'setParagraphStyle',
+        styleId: target.styleId,
+        ...(target.exists ? {} : { ensureDefinition: preset.spec }),
+        resetDirectFormatting: true,
+      });
+      if (!res.ok) {
+        showToast(res.reason || `当前位置无法设为${preset.label}`);
+      } else {
+        showToast(
+          preset.id === 'normal'
+            ? '已恢复正文样式'
+            : `已设为${preset.label}（已同步大纲目录）`
+        );
+      }
+      ed.focus();
+    }
+
+    function applyExtraParagraphStyle(styleId: string, label: string) {
+      openPopover.value = 'none';
+      const ed = editorRef.value;
+      if (!ed) return;
+      const res = ed.exec({
+        type: 'setParagraphStyle',
+        styleId,
+        resetDirectFormatting: true,
+      });
+      if (!res.ok) {
+        showToast(res.reason || `当前位置无法应用「${label}」`);
+      } else {
+        showToast(`已应用样式：${label}`);
+      }
+      ed.focus();
     }
 
     function applyLineSpacingPreset(rule: 'exact' | 'multiple', value: number) {
@@ -632,6 +719,53 @@ export const WpsQuickBar = defineComponent({
                   'aria-label': 'WPS 公文快捷工具栏',
                 },
                 [
+                  // 0. 标题/正文样式组（常驻直达，不折叠，自动补齐缺失的 Heading1~4）
+                  h('div', { class: 'weboffice-qbar__group' }, [
+                    h('div', { class: 'weboffice-qbar__dropdown' }, [
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          class: [
+                            'weboffice-qbar__btn',
+                            'weboffice-qbar__style-trigger',
+                            openPopover.value === 'headings' ? 'is-active' : '',
+                            headingTriggerState.value.isHeading ? 'is-heading' : '',
+                          ],
+                          'data-testid': 'qbar-heading-style',
+                          'aria-haspopup': 'listbox',
+                          'aria-expanded': String(openPopover.value === 'headings'),
+                          title: '设置段落标题级别（正文 / 一级~四级标题，快捷键 Ctrl/⌘+Alt+0~4）',
+                          disabled: isDisabled.value,
+                          onMousedown: keepFocus,
+                          onClick: () => togglePopover('headings'),
+                        },
+                        [
+                          h(
+                            'span',
+                            { class: 'weboffice-qbar__style-label' },
+                            headingTriggerState.value.label
+                          ),
+                          h(
+                            'span',
+                            { class: 'weboffice-qbar__style-caret', 'aria-hidden': 'true' },
+                            '▾'
+                          ),
+                        ]
+                      ),
+                      openPopover.value === 'headings'
+                        ? renderHeadingStyleMenu({
+                            activePresetId: headingTriggerState.value.activePresetId,
+                            activeStyleId: headingTriggerState.value.activeStyleId,
+                            extraStyles: extraParagraphStyles.value,
+                            onPickPreset: applyOfficialHeadingPreset,
+                            onPickExtraStyle: applyExtraParagraphStyle,
+                          })
+                        : null,
+                    ]),
+                  ]),
+                  h('span', { class: 'weboffice-qbar__sep' }),
+
                   // 1. 剪贴板组
                   h('div', { class: 'weboffice-qbar__group' }, [
                     h('div', { class: 'weboffice-qbar__dropdown' }, [

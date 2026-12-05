@@ -67,6 +67,17 @@ export { WebOfficeStatusBar } from './WebOfficeStatusBar';
 export { WebOfficeOutlineDrawer } from './WebOfficeOutlineDrawer';
 export { WebOfficeDocxEditor } from './WebOfficeDocxEditor';
 export {
+  OFFICIAL_HEADING_PRESETS,
+  collectExtraParagraphStyles,
+  resolveCurrentHeadingTrigger,
+  resolveHeadingTargetStyle,
+  type DocumentStyleEntry,
+  type ExtraParagraphStyleOption,
+  type HeadingTriggerDisplay,
+  type OfficialHeadingPresetItem,
+  type ResolvedHeadingTarget,
+} from './p1-presets';
+export {
   OFFICIAL_WATERMARK_PRESETS,
   TABLE_CELL_FILL_SWATCHES,
   WATERMARK_COLOR_OPTIONS,

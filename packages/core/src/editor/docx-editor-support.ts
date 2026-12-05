@@ -333,6 +333,33 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
           reason: 'setParagraphStyle requires a styleId of 1-128 printable characters',
         };
       }
+      if (command.ensureDefinition !== undefined) {
+        const def = command.ensureDefinition;
+        if (
+          typeof def !== 'object' ||
+          def === null ||
+          typeof def.name !== 'string' ||
+          def.name.length === 0 ||
+          def.name.length > 128 ||
+          /[\u0000-\u001f\u007f-\u009f]/.test(def.name)
+        ) {
+          return {
+            supported: false,
+            code: 'invalidArgs',
+            reason: 'setParagraphStyle.ensureDefinition requires a name of 1-128 printable characters',
+          };
+        }
+        if (
+          def.outlineLevel !== undefined &&
+          (!Number.isInteger(def.outlineLevel) || def.outlineLevel < 0 || def.outlineLevel > 8)
+        ) {
+          return {
+            supported: false,
+            code: 'invalidArgs',
+            reason: 'setParagraphStyle.ensureDefinition.outlineLevel must be an integer 0..8',
+          };
+        }
+      }
       return { supported: true, mutating: true };
     }
     case 'insertHyperlink': {
