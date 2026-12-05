@@ -73,11 +73,12 @@ export const WebOfficeOutlineDrawer = defineComponent({
       }
       const hostRect = host.getBoundingClientRect();
       drawerLeftPx.value = hostRect.left < 0 ? Math.ceil(-hostRect.left) : 0;
-      const scrollEl =
+      const anchorEl =
+        host.querySelector<HTMLElement>("[data-testid='docx-editor-ruler-row']") ??
         host.querySelector<HTMLElement>('.docx-editor__scroll-container') ??
         host.querySelector<HTMLElement>('.docx-editor__body');
-      if (scrollEl) {
-        const delta = Math.round(scrollEl.getBoundingClientRect().top - hostRect.top);
+      if (anchorEl) {
+        const delta = Math.round(anchorEl.getBoundingClientRect().top - hostRect.top);
         drawerTopPx.value = delta > 0 ? delta : 0;
       } else {
         drawerTopPx.value = 0;

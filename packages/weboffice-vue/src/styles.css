@@ -53,14 +53,19 @@
 .weboffice-host--compact .weboffice-qbar {
   padding: 2px 6px;
   gap: 1px;
-  font-size: 11.5px;
+  font-size: 11px;
 }
 
 .weboffice-host--compact .weboffice-qbar__btn {
   height: 22px;
   line-height: 20px;
-  padding: 0 3px;
-  font-size: 11.5px;
+  padding: 0 2.5px;
+  font-size: 11px;
+}
+
+.weboffice-host--compact .weboffice-qbar__style-trigger {
+  min-width: 58px;
+  padding: 0 5px !important;
 }
 
 .weboffice-host--compact .weboffice-qbar__sep {
@@ -1426,6 +1431,7 @@
   font-size: 12px;
 }
 
+.weboffice-host--outline-docked [data-testid='docx-editor-ruler-row'],
 .weboffice-host--outline-docked .docx-editor__scroll-container {
   margin-left: 244px;
   transition: margin-left 0.16s ease;
